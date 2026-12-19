@@ -46,12 +46,25 @@
   .buy{background:var(--gold);color:#2a1c00;border:0;border-radius:10px;padding:7px 11px;font-weight:700;font-size:.8rem;min-width:64px;}
   .buy:disabled{background:#2c2f5c;color:#7b7ea8;}
   .big{display:block;width:100%;background:var(--cyan);color:#05222a;border:0;border-radius:16px;padding:15px;font-size:1.15rem;font-weight:800;margin-top:6px;}
+  .big.alt{background:#2c2f5c;color:var(--ink);font-size:1rem;padding:12px;}
   .big:active{transform:scale(.98);}
   .statline{color:var(--dim);font-size:.78rem;text-align:center;margin-top:.9rem;line-height:1.5;}
+  .formationSummary{color:var(--dim);font-size:.82rem;text-align:center;margin:.45rem 0;}
+  .choice{display:block;width:100%;background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;margin:6px 0;text-align:left;}
+  .choice.on{border-color:var(--cyan);background:#1b2850;}
+  .choice small{display:block;color:var(--dim);margin-top:3px;}
+  .checks{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0;}
+  .check{display:flex;align-items:center;gap:8px;background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:10px;text-align:left;font-size:.88rem;}
+  .check input{accent-color:var(--cyan);}
+  .shipChoices{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0;}
+  .shipChoices .choice{text-align:center;margin:0;}
 
   /* Spiel-Knöpfe */
   .gbtn{position:fixed;z-index:5;background:rgba(255,255,255,.12);border:1.5px solid rgba(255,255,255,.28);border-radius:14px;padding:10px 14px;font-size:14px;display:none;}
   #pauseB{right:calc(env(safe-area-inset-right,0px) + 10px);top:calc(env(safe-area-inset-top,0px) + 58px);padding:8px 12px;}
+  #healB{left:calc(env(safe-area-inset-left,0px) + 12px);top:calc(env(safe-area-inset-top,0px) + 68px);
+    border-color:rgba(123,237,159,.6);background:rgba(123,237,159,.12);font-weight:700;}
+  #healB:disabled{opacity:.45;}
   #upB{left:calc(env(safe-area-inset-left,0px) + 12px);bottom:calc(env(safe-area-inset-bottom,0px) + 22px);
     border-color:rgba(255,200,87,.6);background:rgba(255,200,87,.12);font-weight:700;}
   #upB.ready{background:rgba(255,200,87,.32);animation:pul 1.2s infinite;}
@@ -79,20 +92,39 @@
 <div id="probe"></div>
 <canvas id="c"></canvas>
 <button class="gbtn" id="pauseB">Pause</button>
+<button class="gbtn" id="healB" title="Kostet 20 Coins; heilt 30 % der Schiffshülle">Heilen ◎20 · 30%</button>
 <button class="gbtn" id="upB">Mutterschiff</button>
 <button class="gbtn" id="abB">Spezial</button>
 
 <div id="menu"><div class="mwrap">
   <a id="back" href="index.html">‹ Spielhalle</a>
   <h1>Flottenkrieg</h1>
-  <p class="lead">Wähle ein Schiff und zerstöre das gegnerische Mutterschiff. Coins von Gegnern verbessern dein Mutterschiff, Punkte aus der Runde verbessern deine Schiffe.</p>
+  <p class="lead">Zerstöre das gegnerische Mutterschiff. Coins kaufen Mutterschiff-Upgrades oder im Kampf eine Reparatur (20 Coins für 30 % Leben); übrige Coins geben am Rundenende je 10 Coins einen Punkt. Nach jedem Tod kannst du dein Schiff wechseln.</p>
   <div class="toprow">
     <div class="pts">Punkte <b id="ptsVal">0</b></div>
     <div class="seg" id="diff"></div>
   </div>
   <div id="cards"></div>
+  <button class="big alt" id="formationBtn">Formation wählen</button>
+  <div class="formationSummary" id="formationSummary"></div>
   <button class="big" id="startBtn">Kampf starten</button>
   <div class="statline" id="statline"></div>
+</div></div>
+
+<div class="ov hidden" id="ovF"><div class="box">
+  <h2>Formation</h2>
+  <p>Wähle ein Preset oder stelle deine Eskorte selbst zusammen. Deine Schiffe folgen dir und kehren nach ihrer Zerstörung nicht zurück; die übrigen Verbündeten kämpfen wie gewohnt.</p>
+  <div id="formationPresets"></div>
+  <div class="checks" id="formationChoices"></div>
+  <button class="btn2" id="formationSave">Formation speichern</button>
+  <button class="btn2 alt" id="formationClose">Zurück zum Hangar</button>
+</div></div>
+
+<div class="ov hidden" id="shipOv"><div class="box">
+  <h2>Schiff zerstört</h2>
+  <p>Wähle dein Schiff für den Wiedereinsatz in 6 Sekunden. Du kannst nach jedem Tod erneut wechseln.</p>
+  <div class="shipChoices" id="shipChoices"></div>
+  <button class="btn2 alt" id="shipKeep"></button>
 </div></div>
 
 <div class="ov hidden" id="ovU"><div class="box">
@@ -143,13 +175,19 @@ var DIFFS = [
   {name: 'Normal', foes: 2, up: {d: 1, h: 1, s: 0}, coin: 0.9, mult: 1.25},
   {name: 'Schwer', foes: 3, up: {d: 2, h: 2, s: 1}, coin: 1.5, mult: 1.6}
 ];
+var FORMATION_PRESETS = [
+  {name: 'Keil', ships: ['J', 'P'], info: 'Falke + Phönix'},
+  {name: 'Schild', ships: ['T', 'M'], info: 'Titan + Techniker'},
+  {name: 'Volle Eskorte', ships: CIDS.slice(), info: 'Alle vier Schiffstypen'}
+];
+var HEAL_COST = 20, HEAL_FRACTION = 0.3;
 
 /* ============ Speicherstand ============ */
 var SAVEKEY = 'flotte_save_v1';
 function defaultSave(){
   var up = {};
   CIDS.forEach(function(c){ up[c] = {d: 0, h: 0, s: 0}; });
-  return {v: 1, points: 0, up: up, sel: 'J', diff: 1, wins: 0, losses: 0, best: 0};
+  return {v: 1, points: 0, up: up, sel: 'J', diff: 1, wins: 0, losses: 0, best: 0, formation: ['J', 'P']};
 }
 function loadSave(){
   var s = defaultSave();
@@ -160,6 +198,7 @@ function loadSave(){
       if(typeof o.points === 'number') s.points = Math.max(0, Math.floor(o.points));
       if(o.sel && CLASSES[o.sel]) s.sel = o.sel;
       if(typeof o.diff === 'number' && o.diff >= 0 && o.diff < 3) s.diff = o.diff;
+      if(Array.isArray(o.formation)) s.formation = CIDS.filter(function(c){ return o.formation.indexOf(c) !== -1; });
       s.wins = o.wins | 0; s.losses = o.losses | 0; s.best = o.best | 0;
       if(o.up) CIDS.forEach(function(c){
         if(o.up[c]) TRACKS.forEach(function(t){ s.up[c][t[0]] = Math.max(0, Math.min(5, o.up[c][t[0]] | 0)); });
@@ -238,7 +277,41 @@ function renderMenu(){
     cEl.appendChild(card);
   });
   $('statline').textContent = 'Siege ' + save.wins + ' · Niederlagen ' + save.losses + ' · Bester Rundenwert ' + save.best + ' Punkte';
+  $('formationSummary').textContent = 'Eskorte: ' + (save.formation.length ? save.formation.map(function(c){ return CLASSES[c].name; }).join(', ') : 'keine');
 }
+
+var draftFormation = [];
+function renderFormation(){
+  var presetEl = $('formationPresets'), choicesEl = $('formationChoices');
+  presetEl.innerHTML = ''; choicesEl.innerHTML = '';
+  FORMATION_PRESETS.forEach(function(p){
+    var b = document.createElement('button');
+    b.className = 'choice' + (p.ships.length === draftFormation.length && p.ships.every(function(c){ return draftFormation.indexOf(c) !== -1; }) ? ' on' : '');
+    b.innerHTML = '<b>' + p.name + '</b><small>' + p.info + '</small>';
+    b.addEventListener('click', function(){ draftFormation = p.ships.slice(); renderFormation(); });
+    presetEl.appendChild(b);
+  });
+  CIDS.forEach(function(c){
+    var label = document.createElement('label');
+    label.className = 'check';
+    label.innerHTML = '<input type="checkbox"' + (draftFormation.indexOf(c) !== -1 ? ' checked' : '') + '> ' + CLASSES[c].name;
+    label.querySelector('input').addEventListener('change', function(ev){
+      if(ev.target.checked){ if(draftFormation.indexOf(c) < 0) draftFormation.push(c); }
+      else draftFormation = draftFormation.filter(function(id){ return id !== c; });
+      renderFormation();
+    });
+    choicesEl.appendChild(label);
+  });
+}
+$('formationBtn').addEventListener('click', function(){
+  draftFormation = save.formation.slice();
+  renderFormation(); $('ovF').classList.remove('hidden');
+});
+$('formationSave').addEventListener('click', function(){
+  save.formation = CIDS.filter(function(c){ return draftFormation.indexOf(c) !== -1; });
+  persist(); renderMenu(); $('ovF').classList.add('hidden');
+});
+$('formationClose').addEventListener('click', function(){ $('ovF').classList.add('hidden'); });
 
 /* ============ Spielzustand ============ */
 var iw = 0, ih = 0, dpr = 1, insT = 0, insB = 0, insL = 0, insR = 0, sc = 1;
@@ -295,6 +368,11 @@ function startMatch(){
   var a2 = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
   heroes.push(mkHero(0, a1, false, CLASSES[a1].name, {d: 1, h: 1, s: 0}));
   heroes.push(mkHero(0, a2, false, CLASSES[a2].name, {d: 1, h: 1, s: 0}));
+  save.formation.forEach(function(cid, i){
+    var escort = mkHero(0, cid, false, CLASSES[cid].name + ' · Eskorte', {d: 1, h: 1, s: 0});
+    escort.escort = true; escort.escortIndex = i;
+    heroes.push(escort);
+  });
   for(var i = 0; i < diffCfg.foes; i++){
     var ec = CIDS[Math.floor(Math.random() * CIDS.length)];
     heroes.push(mkHero(1, ec, false, CLASSES[ec].name, diffCfg.up));
@@ -303,8 +381,8 @@ function startMatch(){
   cam.x = me.x; cam.y = me.y;
   state = 'play';
   $('menu').classList.add('hidden');
-  hideOv(); $('ovU').classList.add('hidden');
-  ['pauseB', 'upB', 'abB'].forEach(function(id){ $(id).style.display = 'block'; });
+  hideOv(); $('ovU').classList.add('hidden'); $('ovF').classList.add('hidden'); $('shipOv').classList.add('hidden');
+  ['pauseB', 'healB', 'upB', 'abB'].forEach(function(id){ $(id).style.display = 'block'; });
   $('abB').textContent = CLASSES[me.cid].ab;
 }
 
@@ -400,9 +478,9 @@ function killUnit(t, src){
   var fromMe = src && src.me;
   var assist = !fromMe && time - (t.meT || -99) < 6;
   if(t.kind === 'h'){
-    t.alive = false; t.respawn = t.me ? 6 : 8;
+    t.alive = false; t.respawn = t.me || t.escort ? 6 : 8;
     burst(t.x, t.y, 30, t.team === 0 ? '#5de0e6' : '#ff8a8a', 220);
-    if(t.me){ banner('Zerstört', 1.5); }
+    if(t.me){ banner('Zerstört', 1.5); showShipSelect(); }
   }else{
     t.dead = true;
     burst(t.x, t.y, t.heavy ? 22 : 10, t.team === 0 ? '#5de0e6' : '#ff8a8a', 160);
@@ -447,6 +525,16 @@ function buyUpg(m, k){
   m.coins -= MCOST[lv]; m.lv[k]++;
   if(k === 'arm'){ m.max += 700; m.hp += 700; }
   if(k === 'shd'){ m.shMax += 500; m.shield += 500; }
+  return true;
+}
+
+function healPlayer(){
+  if(state !== 'play' || !me.alive || me.hp >= me.max || M[0].coins < HEAL_COST) return false;
+  M[0].coins -= HEAL_COST;
+  me.hp = Math.min(me.max, me.hp + me.max * HEAL_FRACTION);
+  me.hurtT = 10;
+  popText(me.x, me.y - 24, 'Repariert', '#7bed9f');
+  beep(700, 0.1, 'triangle', 0.05);
   return true;
 }
 
@@ -599,6 +687,11 @@ function heroThink(h){
     var fd = dst(foe, h);
     if(fd > range * 0.7){ gx = foe.x; gy = foe.y; } else { gx = h.x + (Math.random() - 0.5) * 100; gy = h.y; }
   }
+  if(h.escort && me){
+    var slot = h.escortIndex || 0;
+    var fx = me.x + (slot % 2 ? 85 : -85), fy = me.y + 105 + Math.floor(slot / 2) * 55;
+    if(Math.hypot(h.x - me.x, h.y - me.y) > 250){ gx = fx; gy = fy; }
+  }
   h.tx = Math.max(60, Math.min(WW - 60, gx)); h.ty = Math.max(60, Math.min(WH - 60, gy));
   if(Math.random() < 0.2) h.strafe = -h.strafe;
 
@@ -669,13 +762,14 @@ function update(dt){
   for(i = 0; i < heroes.length; i++){
     h = heroes[i];
     if(!h.alive){
+      if(h.escort) continue;
       h.respawn -= dt;
       if(h.respawn <= 0 && state === 'play'){
         var m = M[h.team];
         h.alive = true; h.hp = h.max; h.inv = 2.5; h.vx = 0; h.vy = 0;
         h.x = m.x + rnd(-120, 120); h.y = m.y + (h.team === 0 ? -150 : 150); h.tx = h.x; h.ty = h.y;
         h.abCd = Math.min(h.abCd, 5);
-        if(h.me) banner('Wieder im Einsatz', 1.2);
+        if(h.me){ $('shipOv').classList.add('hidden'); banner('Wieder im Einsatz', 1.2); }
       }
       continue;
     }
@@ -816,13 +910,15 @@ function endMatch(win){
   var m = win ? M[1] : M[0];
   burst(m.x, m.y, 90, '#ffc857', 340); burst(m.x, m.y, 60, win ? '#ff6b6b' : '#5de0e6', 260);
   beep(80, 0.8, 'sawtooth', 0.08);
-  ['pauseB', 'upB', 'abB'].forEach(function(id){ $(id).style.display = 'none'; });
+  $('shipOv').classList.add('hidden');
+  ['pauseB', 'healB', 'upB', 'abB'].forEach(function(id){ $(id).style.display = 'none'; });
 }
 
 function showResult(){
   var win = winner === 0, mult = diffCfg.mult;
   var bonus = win ? 250 : 50;
-  var sum = (stats.pk + stats.pa + stats.pd + bonus) * mult;
+  var coinPoints = Math.floor(M[0].coins / 10);
+  var sum = (stats.pk + stats.pa + stats.pd + bonus + coinPoints) * mult;
   var total = Math.round(sum);
   save.points += total;
   if(win) save.wins++; else save.losses++;
@@ -834,6 +930,7 @@ function showResult(){
     'Abschüsse ' + stats.kills + ' (davon Helden ' + stats.heroKills + ') · Assists ' + stats.assists + '\n' +
     'Punkte Abschüsse ' + Math.round(stats.pk) + ' · Assists ' + Math.round(stats.pa) + '\n' +
     'Mutterschiff-Schaden ' + Math.round(stats.pd) + ' · ' + (win ? 'Siegbonus ' : 'Teilnahme ') + bonus + '\n' +
+    'Übrige Coins ' + Math.floor(M[0].coins) + ' → ' + coinPoints + ' Punkte (10 Coins = 1 Punkt)\n' +
     'Schwierigkeit ×' + mult + '\n\n+' + total + ' Punkte  (gesamt ' + save.points + ')';
   $('ovT').textContent = win ? 'Sieg!' : 'Niederlage';
   $('ovP').textContent = txt;
@@ -843,12 +940,34 @@ function showResult(){
   ovMode = 'end';
 }
 
+function switchShip(cid){
+  if(!CLASSES[cid] || me.alive || state !== 'play') return;
+  var st = classStats(cid, save.up[cid]), C = CLASSES[cid];
+  me.cid = cid; me.max = st.hp; me.hp = st.hp; me.dmg = st.dmg; me.spd = st.spd; me.r = C.r;
+  me.abCd = Math.max(me.abCd, 2); me.fireT = 0; me.inv = 2.5;
+  $('abB').textContent = C.ab;
+  $('shipOv').classList.add('hidden');
+}
+function showShipSelect(){
+  var list = $('shipChoices'); list.innerHTML = '';
+  CIDS.forEach(function(cid){
+    var st = classStats(cid, save.up[cid]), b = document.createElement('button');
+    b.className = 'choice';
+    b.innerHTML = '<b>' + CLASSES[cid].name + '</b><small>Leben ' + Math.round(st.hp) + ' · Schaden ' + st.dmg.toFixed(1) + '</small>';
+    b.addEventListener('click', function(){ switchShip(cid); });
+    list.appendChild(b);
+  });
+  $('shipKeep').textContent = 'Weiter als ' + CLASSES[me.cid].name;
+  $('shipKeep').onclick = function(){ switchShip(me.cid); };
+  $('shipOv').classList.remove('hidden');
+}
+
 /* ============ Overlays ============ */
 var ovMode = '';
 function hideOv(){ $('ov').classList.add('hidden'); ovMode = ''; }
 function goMenu(){
-  state = 'menu'; hideOv(); $('ovU').classList.add('hidden');
-  ['pauseB', 'upB', 'abB'].forEach(function(id){ $(id).style.display = 'none'; });
+  state = 'menu'; hideOv(); $('ovU').classList.add('hidden'); $('ovF').classList.add('hidden'); $('shipOv').classList.add('hidden');
+  ['pauseB', 'healB', 'upB', 'abB'].forEach(function(id){ $(id).style.display = 'none'; });
   renderMenu(); $('menu').classList.remove('hidden');
 }
 $('ovB1').addEventListener('click', function(){
@@ -894,6 +1013,7 @@ $('upB').addEventListener('click', function(){
   if(state !== 'play') return;
   state = 'upg'; renderUpg(); $('ovU').classList.remove('hidden');
 });
+$('healB').addEventListener('click', function(){ healPlayer(); });
 $('ovUClose').addEventListener('click', function(){ $('ovU').classList.add('hidden'); if(state === 'upg') state = 'play'; });
 
 $('abB').addEventListener('pointerdown', function(e){ e.preventDefault(); if(state === 'play') useAbility(me); });
@@ -1123,6 +1243,8 @@ function draw(){
   var upB = $('upB');
   upB.textContent = 'Mutterschiff ◎ ' + Math.floor(m0.coins);
   upB.className = 'gbtn' + (m0.coins >= cheapest ? ' ready' : '');
+  var healB = $('healB');
+  healB.disabled = !me.alive || me.hp >= me.max || m0.coins < HEAL_COST;
   var ab = $('abB');
   ab.textContent = me.abCd > 0 ? Math.ceil(me.abCd) : CLASSES[me.cid].ab;
   ab.style.opacity = me.abCd > 0 ? '0.5' : '1';
