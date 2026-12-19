@@ -53,9 +53,21 @@
   .choice{display:block;width:100%;background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;margin:6px 0;text-align:left;}
   .choice.on{border-color:var(--cyan);background:#1b2850;}
   .choice small{display:block;color:var(--dim);margin-top:3px;}
-  .checks{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0;}
-  .check{display:flex;align-items:center;gap:8px;background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:10px;text-align:left;font-size:.88rem;}
-  .check input{accent-color:var(--cyan);}
+  .formationEditor{max-width:480px;}
+  #formationTypes{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0;}
+  #formationTypes .choice{margin:0;text-align:center;}
+  #formationBoard{position:relative;width:min(78vw,400px);height:min(48vh,360px);min-height:230px;margin:12px auto;
+    overflow:hidden;border:1.5px solid var(--line);border-radius:20px;touch-action:none;
+    background:radial-gradient(circle at center,#1d2550 0,#111633 64%,#0b0e24 100%);}
+  #formationBoard:before,#formationBoard:after{content:"";position:absolute;background:rgba(93,224,230,.12);pointer-events:none;}
+  #formationBoard:before{left:50%;top:0;width:1px;height:100%;}
+  #formationBoard:after{left:0;top:50%;width:100%;height:1px;}
+  #formationPlayer{position:absolute;left:50%;top:50%;z-index:1;transform:translate(-50%,-50%);
+    display:flex;align-items:center;justify-content:center;width:58px;height:58px;border:2px solid var(--cyan);
+    border-radius:50%;background:#10233b;color:var(--cyan);font-weight:800;}
+  .formationPiece{position:absolute;z-index:2;transform:translate(-50%,-50%);min-width:72px;padding:7px 9px;
+    border:1.5px solid;border-radius:12px;background:#14173a;font-weight:700;touch-action:none;user-select:none;}
+  .formationPiece small{display:block;color:var(--dim);font-size:.68rem;font-weight:500;}
   .shipChoices{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0;}
   .shipChoices .choice{text-align:center;margin:0;}
 
@@ -114,13 +126,16 @@
   <div class="statline" id="statline"></div>
 </div></div>
 
-<div class="ov hidden" id="ovF"><div class="box">
-  <h2>Formation</h2>
-  <p>Wähle ein Preset oder stelle deine Eskorte selbst zusammen. Deine Schiffe folgen dir und kehren nach ihrer Zerstörung nicht zurück; die übrigen Verbündeten kämpfen wie gewohnt.</p>
-  <div id="formationPresets"></div>
-  <div class="checks" id="formationChoices"></div>
+<div class="ov hidden" id="ovF"><div class="box formationEditor">
+  <h2>Eigene Formation</h2>
+  <p>Wähle Schiffstypen und ziehe sie auf ihre festen Plätze um dich. Die Positionen bleiben relativ zu deinem Schiff.</p>
+  <div id="formationTypes"></div>
+  <div id="formationBoard">
+    <div id="formationPlayer">DU</div>
+    <div id="formationPieces"></div>
+  </div>
   <button class="btn2" id="formationSave">Formation speichern</button>
-  <button class="btn2 alt" id="formationClose">Zurück zum Hangar</button>
+  <button class="btn2 alt" id="formationClose">Zurück</button>
 </div></div>
 
 <div class="ov hidden" id="shipOv"><div class="box">
@@ -185,10 +200,16 @@ var DIFFS = [
   {name: 'Normal', foes: 2, up: {d: 1, h: 1, s: 0}, coin: 0.9, mult: 1.25},
   {name: 'Schwer', foes: 3, up: {d: 2, h: 2, s: 1}, coin: 1.5, mult: 1.6}
 ];
+var DEFAULT_FORMATION_POSITIONS = {
+  J: {x: 35, y: 66}, T: {x: 65, y: 66}, P: {x: 35, y: 80}, M: {x: 65, y: 80}
+};
 var FORMATION_PRESETS = [
-  {name: 'Keil', ships: ['J', 'P'], info: 'Falke + Phönix'},
-  {name: 'Schild', ships: ['T', 'M'], info: 'Titan + Techniker'},
-  {name: 'Volle Eskorte', ships: CIDS.slice(), info: 'Alle vier Schiffstypen'}
+  {name: 'Keil', ships: ['J', 'P'], info: 'Falke + Phönix',
+    positions: {J: {x: 35, y: 68}, P: {x: 65, y: 68}}},
+  {name: 'Schild', ships: ['T', 'M'], info: 'Titan + Techniker',
+    positions: {T: {x: 35, y: 68}, M: {x: 65, y: 68}}},
+  {name: 'Volle Eskorte', ships: CIDS.slice(), info: 'Alle vier Schiffstypen',
+    positions: DEFAULT_FORMATION_POSITIONS}
 ];
 var HEAL_COST = 20, HEAL_FRACTION = 0.3;
 var escortIndexCounter = 0;
@@ -198,7 +219,8 @@ var SAVEKEY = 'flotte_save_v1';
 function defaultSave(){
   var up = {};
   CIDS.forEach(function(c){ up[c] = {d: 0, h: 0, s: 0}; });
-  return {v: 1, points: 0, up: up, sel: 'J', diff: 1, wins: 0, losses: 0, best: 0, formation: ['J', 'P']};
+  return {v: 1, points: 0, up: up, sel: 'J', diff: 1, wins: 0, losses: 0, best: 0, formation: ['J', 'P'],
+    formationPositions: JSON.parse(JSON.stringify(DEFAULT_FORMATION_POSITIONS))};
 }
 function loadSave(){
   var s = defaultSave();
@@ -210,6 +232,12 @@ function loadSave(){
       if(o.sel && CLASSES[o.sel]) s.sel = o.sel;
       if(typeof o.diff === 'number' && o.diff >= 0 && o.diff < 3) s.diff = o.diff;
       if(Array.isArray(o.formation)) s.formation = CIDS.filter(function(c){ return o.formation.indexOf(c) !== -1; });
+      if(o.formationPositions) CIDS.forEach(function(c){
+        var p = o.formationPositions[c];
+        if(p && typeof p.x === 'number' && isFinite(p.x) && typeof p.y === 'number' && isFinite(p.y)){
+          s.formationPositions[c] = {x: Math.max(5, Math.min(95, p.x)), y: Math.max(5, Math.min(95, p.y))};
+        }
+      });
       s.wins = o.wins | 0; s.losses = o.losses | 0; s.best = o.best | 0;
       if(o.up) CIDS.forEach(function(c){
         if(o.up[c]) TRACKS.forEach(function(t){ s.up[c][t[0]] = Math.max(0, Math.min(5, o.up[c][t[0]] | 0)); });
@@ -291,75 +319,134 @@ function renderMenu(){
   $('formationSummary').textContent = 'Eskorte: ' + (save.formation.length ? save.formation.map(function(c){ return CLASSES[c].name; }).join(', ') : 'keine');
 }
 
-var draftFormation = [];
-function renderFormation(){
-  var presetEl = $('formationPresets'), choicesEl = $('formationChoices');
-  presetEl.innerHTML = ''; choicesEl.innerHTML = '';
-  FORMATION_PRESETS.forEach(function(p){
-    var b = document.createElement('button');
-    b.className = 'choice' + (p.ships.length === draftFormation.length && p.ships.every(function(c){ return draftFormation.indexOf(c) !== -1; }) ? ' on' : '');
-    b.innerHTML = '<b>' + p.name + '</b><small>' + p.info + '</small>';
-    b.addEventListener('click', function(){ draftFormation = p.ships.slice(); renderFormation(); });
-    presetEl.appendChild(b);
+var draftFormation = [], draftPositions = {}, formationEditorMode = 'hangar';
+function copyFormationPositions(source){
+  var positions = {};
+  CIDS.forEach(function(cid){
+    var p = source && source[cid] || DEFAULT_FORMATION_POSITIONS[cid];
+    positions[cid] = {x: p.x, y: p.y};
   });
-  CIDS.forEach(function(c){
-    var label = document.createElement('label');
-    label.className = 'check';
-    label.innerHTML = '<input type="checkbox"' + (draftFormation.indexOf(c) !== -1 ? ' checked' : '') + '> ' + CLASSES[c].name;
-    label.querySelector('input').addEventListener('change', function(ev){
-      if(ev.target.checked){ if(draftFormation.indexOf(c) < 0) draftFormation.push(c); }
-      else draftFormation = draftFormation.filter(function(id){ return id !== c; });
+  return positions;
+}
+function renderFormation(){
+  var types = $('formationTypes'), pieces = $('formationPieces'), board = $('formationBoard');
+  types.innerHTML = ''; pieces.innerHTML = '';
+  CIDS.forEach(function(cid){
+    var typeButton = document.createElement('button');
+    typeButton.className = 'choice' + (draftFormation.indexOf(cid) !== -1 ? ' on' : '');
+    typeButton.innerHTML = '<b>' + CLASSES[cid].name + '</b><small>' +
+      (draftFormation.indexOf(cid) !== -1 ? 'Ausgewählt · antippen zum Entfernen' : 'Antippen zum Hinzufügen') + '</small>';
+    typeButton.addEventListener('click', function(){
+      if(draftFormation.indexOf(cid) !== -1) draftFormation = draftFormation.filter(function(id){ return id !== cid; });
+      else draftFormation.push(cid);
       renderFormation();
     });
-    choicesEl.appendChild(label);
+    types.appendChild(typeButton);
   });
+  draftFormation.forEach(function(cid){
+    var position = draftPositions[cid] || DEFAULT_FORMATION_POSITIONS[cid];
+    var piece = document.createElement('button');
+    piece.className = 'formationPiece';
+    piece.style.left = position.x + '%'; piece.style.top = position.y + '%';
+    piece.style.borderColor = CLASSES[cid].color; piece.style.color = CLASSES[cid].color;
+    piece.innerHTML = CLASSES[cid].name + '<small>Ziehen</small>';
+    piece.setAttribute('aria-label', CLASSES[cid].name + ' verschieben');
+    piece.addEventListener('pointerdown', function(e){
+      e.preventDefault(); e.stopPropagation();
+      var rect = board.getBoundingClientRect();
+      function move(ev){
+        if(ev.pointerId !== e.pointerId) return;
+        var x = Math.max(5, Math.min(95, (ev.clientX - rect.left) / rect.width * 100));
+        var y = Math.max(5, Math.min(95, (ev.clientY - rect.top) / rect.height * 100));
+        draftPositions[cid] = {x: x, y: y};
+        piece.style.left = x + '%'; piece.style.top = y + '%';
+      }
+      function finish(ev){
+        if(ev.pointerId !== e.pointerId) return;
+        piece.removeEventListener('pointermove', move);
+        piece.removeEventListener('pointerup', finish);
+        piece.removeEventListener('pointercancel', finish);
+      }
+      piece.setPointerCapture(e.pointerId);
+      piece.addEventListener('pointermove', move);
+      piece.addEventListener('pointerup', finish);
+      piece.addEventListener('pointercancel', finish);
+    });
+    pieces.appendChild(piece);
+  });
+  $('formationSave').textContent = formationEditorMode === 'battle' ? 'Speichern und rufen' : 'Formation speichern';
+  $('formationSave').disabled = formationEditorMode === 'battle' && draftFormation.length === 0;
+  $('formationClose').textContent = formationEditorMode === 'battle' ? 'Zurück zur Flottenwahl' : 'Zurück zum Hangar';
+}
+function openFormationEditor(mode){
+  formationEditorMode = mode;
+  draftFormation = save.formation.slice();
+  draftPositions = copyFormationPositions(save.formationPositions);
+  renderFormation();
+  if(mode === 'battle') $('ovCall').classList.add('hidden');
+  $('ovF').classList.remove('hidden');
 }
 function renderCallFormation(){
   var choices = $('callChoices');
   choices.innerHTML = '';
-  var fleets = FORMATION_PRESETS.concat([{
-    name: 'Meine Flotte',
-    ships: save.formation.slice(),
-    info: save.formation.length ? save.formation.map(function(cid){ return CLASSES[cid].name; }).join(' + ') : 'Im Hangar noch keine Schiffe gewählt'
-  }]);
-  fleets.forEach(function(fleet){
+  FORMATION_PRESETS.forEach(function(fleet){
     var button = document.createElement('button');
     button.className = 'choice';
-    button.disabled = fleet.ships.length === 0;
     button.innerHTML = '<b>' + fleet.name + '</b><small>' + fleet.info + '</small>';
-    button.addEventListener('click', function(){ summonFormation(fleet.ships); });
+    button.addEventListener('click', function(){ summonFormation(fleet.ships, fleet.positions); });
     choices.appendChild(button);
   });
+  var custom = document.createElement('button');
+  custom.className = 'choice';
+  custom.innerHTML = '<b>Eigene Formation</b><small>Schiffe auswählen und auf feste Positionen ziehen</small>';
+  custom.addEventListener('click', function(){ openFormationEditor('battle'); });
+  choices.appendChild(custom);
 }
-function summonFormation(ships){
+function summonFormation(ships, positions){
   if(state !== 'formation') return;
   var selected = CIDS.filter(function(cid){ return ships.indexOf(cid) !== -1; });
   if(!selected.length) return;
+  positions = positions || save.formationPositions;
   selected.forEach(function(cid){
-    var slot = escortIndexCounter++;
+    var position = positions[cid] || DEFAULT_FORMATION_POSITIONS[cid];
+    var existing = heroes.find(function(h){ return h.escort && h.alive && h.cid === cid; });
+    if(existing){
+      existing.escortDx = (position.x - 50) * 5;
+      existing.escortDy = (position.y - 50) * 5;
+      existing.escortArriving = true; existing.think = 0;
+      return;
+    }
     var escort = mkHero(0, cid, false, CLASSES[cid].name + ' · Eskorte', {d: 1, h: 1, s: 0});
-    var angle = slot * 2.399963229728653;
-    escort.x = Math.max(escort.r, Math.min(WW - escort.r, me.x + Math.cos(angle) * 340));
-    escort.y = Math.max(escort.r, Math.min(WH - escort.r, me.y + Math.sin(angle) * 340));
+    escort.escortDx = (position.x - 50) * 5;
+    escort.escortDy = (position.y - 50) * 5;
+    escort.x = Math.max(escort.r, Math.min(WW - escort.r, me.x + Math.cos(escortIndexCounter * 2.399963229728653) * 340));
+    escort.y = Math.max(escort.r, Math.min(WH - escort.r, me.y + Math.sin(escortIndexCounter * 2.399963229728653) * 340));
+    escortIndexCounter++;
     escort.tx = escort.x; escort.ty = escort.y;
     escort.vx = 0; escort.vy = 0; escort.think = 0;
-    escort.inv = 1.5; escort.escort = true; escort.escortIndex = slot; escort.escortArriving = true;
+    escort.inv = 1.5; escort.escort = true; escort.escortArriving = true;
     heroes.push(escort);
   });
   $('ovCall').classList.add('hidden');
   state = 'play';
-  banner('Formation im Anflug', 2);
+  banner('Formation nimmt Position ein', 2);
   if(!me.alive) $('shipOv').classList.remove('hidden');
 }
 $('formationBtn').addEventListener('click', function(){
-  draftFormation = save.formation.slice();
-  renderFormation(); $('ovF').classList.remove('hidden');
+  openFormationEditor('hangar');
 });
 $('formationSave').addEventListener('click', function(){
   save.formation = CIDS.filter(function(c){ return draftFormation.indexOf(c) !== -1; });
-  persist(); renderMenu(); $('ovF').classList.add('hidden');
+  save.formationPositions = copyFormationPositions(draftPositions);
+  persist();
+  $('ovF').classList.add('hidden');
+  if(formationEditorMode === 'battle') summonFormation(save.formation, save.formationPositions);
+  else renderMenu();
 });
-$('formationClose').addEventListener('click', function(){ $('ovF').classList.add('hidden'); });
+$('formationClose').addEventListener('click', function(){
+  $('ovF').classList.add('hidden');
+  if(formationEditorMode === 'battle') $('ovCall').classList.remove('hidden');
+});
 
 /* ============ Spielzustand ============ */
 var iw = 0, ih = 0, dpr = 1, insT = 0, insB = 0, insL = 0, insR = 0, sc = 1;
@@ -732,12 +819,9 @@ function heroThink(h){
     if(fd > range * 0.7){ gx = foe.x; gy = foe.y; } else { gx = h.x + (Math.random() - 0.5) * 100; gy = h.y; }
   }
   if(h.escort && me){
-    var slot = h.escortIndex || 0;
-    var fx = me.x + (slot % 4 - 1.5) * 70, fy = me.y + 105 + Math.floor(slot / 4) * 55;
-    if(h.escortArriving){
-      if(Math.hypot(h.x - fx, h.y - fy) > 55){ gx = fx; gy = fy; }
-      else h.escortArriving = false;
-    }else if(Math.hypot(h.x - me.x, h.y - me.y) > 250){ gx = fx; gy = fy; }
+    var fx = me.x + h.escortDx, fy = me.y + h.escortDy;
+    if(Math.hypot(h.x - fx, h.y - fy) < 30) h.escortArriving = false;
+    gx = fx; gy = fy;
   }
   h.tx = Math.max(60, Math.min(WW - 60, gx)); h.ty = Math.max(60, Math.min(WH - 60, gy));
   if(Math.random() < 0.2) h.strafe = -h.strafe;
