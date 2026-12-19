@@ -131,7 +131,7 @@
 
 <div class="ov hidden" id="ovF"><div class="box formationEditor">
   <h2>Eigene Formation</h2>
-  <p>Füge beliebig viele Schiffe hinzu und ziehe sie auf feste Plätze um dich. Verfügbare Drohnen kannst du im Kampf ebenfalls rufen.</p>
+  <p id="formationDesc"></p>
   <div id="formationTypes"></div>
   <div id="droneTypes"></div>
   <div id="formationBoard">
@@ -151,7 +151,7 @@
 
 <div class="ov hidden" id="ovCall"><div class="box">
   <h2>Formation rufen</h2>
-  <p>Der Kampf ist pausiert. Wähle eine Flotte; deine Eskortschiffe fliegen zu dir und bleiben bis zu ihrer Zerstörung an deiner Seite.</p>
+  <p>Der Kampf ist pausiert. Es werden nur bereits vorhandene Schiffe und Drohnen umgruppiert; nicht gewählte Verbündete kämpfen normal weiter.</p>
   <div id="callChoices"></div>
   <button class="btn2 alt" id="callClose">Abbrechen</button>
 </div></div>
@@ -216,7 +216,6 @@ var FORMATION_PRESETS = [
     positions: DEFAULT_FORMATION_POSITIONS}
 ];
 var HEAL_COST = 20, HEAL_FRACTION = 0.3;
-var escortIndexCounter = 0;
 var formationUnitCounter = 0;
 
 /* ============ Speicherstand ============ */
@@ -366,15 +365,26 @@ function availableDrones(heavy){
   if(!drones) return 0;
   return drones.filter(function(d){ return d.team === 0 && !d.dead && d.heavy === heavy; }).length;
 }
+function availableShips(cid){
+  if(!heroes) return [];
+  return heroes.filter(function(h){ return h.team === 0 && h.alive && !h.me && h.cid === cid; });
+}
 function renderFormation(){
   var types = $('formationTypes'), droneTypes = $('droneTypes'), pieces = $('formationPieces'), board = $('formationBoard');
   types.innerHTML = ''; droneTypes.innerHTML = ''; pieces.innerHTML = '';
+  $('formationDesc').textContent = formationEditorMode === 'battle' ?
+    'Wähle vorhandene Schiffe und verfügbare Drohnen und ziehe sie auf feste Plätze um dich. Es werden keine neuen Einheiten erzeugt.' :
+    'Stelle deine Wunschformation aus Schiffstypen zusammen. Im Kampf kannst du nur bereits vorhandene Verbündete rufen.';
   CIDS.forEach(function(cid){
     var typeButton = document.createElement('button');
     var count = draftFormation.filter(function(unit){ return unit.kind === 'ship' && unit.cid === cid; }).length;
+    var available = formationEditorMode === 'battle' ? availableShips(cid).length : null;
     typeButton.className = 'choice';
-    typeButton.innerHTML = '<b>+ ' + CLASSES[cid].name + '</b><small>' + count + ' ausgewählt</small>';
+    typeButton.disabled = formationEditorMode === 'battle' && count >= available;
+    typeButton.innerHTML = '<b>+ ' + CLASSES[cid].name + '</b><small>' +
+      (formationEditorMode === 'battle' ? count + ' ausgewählt · ' + available + ' vorhanden' : count + ' ausgewählt') + '</small>';
     typeButton.addEventListener('click', function(){
+      if(formationEditorMode === 'battle' && count >= available) return;
       draftFormation.push(makeFormationUnit('ship', cid, false, defaultFormationPosition(draftFormation.length)));
       renderFormation();
     });
@@ -451,6 +461,15 @@ function renderFormation(){
 function openFormationEditor(mode){
   formationEditorMode = mode;
   draftFormation = save.formation.map(cloneFormationUnit);
+  if(mode === 'battle'){
+    var remaining = {};
+    CIDS.forEach(function(cid){ remaining[cid] = availableShips(cid).length; });
+    draftFormation = draftFormation.filter(function(unit){
+      if(unit.kind !== 'ship' || remaining[unit.cid] <= 0) return false;
+      remaining[unit.cid]--;
+      return true;
+    });
+  }
   renderFormation();
   if(mode === 'battle') $('ovCall').classList.add('hidden');
   $('ovF').classList.remove('hidden');
@@ -461,7 +480,9 @@ function renderCallFormation(){
   FORMATION_PRESETS.forEach(function(fleet){
     var button = document.createElement('button');
     button.className = 'choice';
-    button.innerHTML = '<b>' + fleet.name + '</b><small>' + fleet.info + '</small>';
+    var canCall = fleet.ships.filter(function(cid){ return availableShips(cid).length > 0; }).length;
+    button.disabled = canCall === 0;
+    button.innerHTML = '<b>' + fleet.name + '</b><small>' + fleet.info + ' · ' + canCall + ' vorhanden</small>';
     button.addEventListener('click', function(){
       var units = fleet.ships.map(function(cid, i){
         return makeFormationUnit('ship', cid, false, fleet.positions[cid], 'preset-' + fleet.name + '-' + i);
@@ -479,17 +500,13 @@ function renderCallFormation(){
 function summonFormation(units){
   if(state !== 'formation') return;
   if(!units.length) return;
-  var shipIds = units.filter(function(unit){ return unit.kind === 'ship'; }).map(function(unit){ return unit.id; });
   var droneIds = units.filter(function(unit){ return unit.kind === 'drone'; }).map(function(unit){ return unit.id; });
-  heroes.forEach(function(h){
-    if(h.escort && shipIds.indexOf(h.escortSlotId) === -1){ h.escort = false; h.escortSlotId = null; }
-  });
   drones.forEach(function(d){
     if(d.formationSlotId && droneIds.indexOf(d.formationSlotId) === -1){
       d.formationSlotId = null; d.formationSlot = null;
     }
   });
-  var claimedDrones = [];
+  var claimedShips = [], claimedDrones = [];
   units.forEach(function(unit){
     var offsetX = (unit.x - 50) * 5, offsetY = (unit.y - 50) * 5;
     if(unit.kind === 'drone'){
@@ -506,27 +523,25 @@ function summonFormation(units){
     }
     if(unit.kind !== 'ship' || !CLASSES[unit.cid]) return;
     var cid = unit.cid;
-    var existing = heroes.find(function(h){ return h.escort && h.alive && h.escortSlotId === unit.id; });
-    if(existing){
-      existing.escortDx = offsetX;
-      existing.escortDy = offsetY;
-      existing.escortArriving = true; existing.think = 0;
-      return;
+    var ship = heroes.find(function(h){ return h.team === 0 && h.alive && !h.me && h.cid === cid &&
+      h.escortSlotId === unit.id && claimedShips.indexOf(h) === -1; }) ||
+      heroes.find(function(h){ return h.team === 0 && h.alive && !h.me && h.cid === cid &&
+        claimedShips.indexOf(h) === -1; });
+    if(ship){
+      ship.escort = true; ship.escortSlotId = unit.id;
+      ship.escortDx = offsetX; ship.escortDy = offsetY;
+      ship.escortArriving = true; ship.think = 0;
+      claimedShips.push(ship);
     }
-    var escort = mkHero(0, cid, false, CLASSES[cid].name + ' · Eskorte', {d: 1, h: 1, s: 0});
-    escort.escortDx = offsetX;
-    escort.escortDy = offsetY;
-    escort.x = Math.max(escort.r, Math.min(WW - escort.r, me.x + Math.cos(escortIndexCounter * 2.399963229728653) * 340));
-    escort.y = Math.max(escort.r, Math.min(WH - escort.r, me.y + Math.sin(escortIndexCounter * 2.399963229728653) * 340));
-    escortIndexCounter++;
-    escort.tx = escort.x; escort.ty = escort.y;
-    escort.vx = 0; escort.vy = 0; escort.think = 0;
-    escort.inv = 1.5; escort.escort = true; escort.escortSlotId = unit.id; escort.escortArriving = true;
-    heroes.push(escort);
+  });
+  heroes.forEach(function(h){
+    if(h.team === 0 && !h.me && h.escort && claimedShips.indexOf(h) === -1){
+      h.escort = false; h.escortSlotId = null;
+    }
   });
   $('ovCall').classList.add('hidden');
   state = 'play';
-  banner('Formation nimmt Position ein', 2);
+  banner(claimedShips.length + claimedDrones.length ? 'Formation nimmt Position ein' : 'Keine Einheiten verfügbar', 2);
   if(!me.alive) $('shipOv').classList.remove('hidden');
 }
 $('formationBtn').addEventListener('click', function(){
@@ -534,11 +549,12 @@ $('formationBtn').addEventListener('click', function(){
 });
 $('formationSave').addEventListener('click', function(){
   var battleUnits = draftFormation.map(cloneFormationUnit);
-  save.formation = battleUnits.filter(function(unit){ return unit.kind === 'ship'; });
-  persist();
   $('ovF').classList.add('hidden');
   if(formationEditorMode === 'battle') summonFormation(battleUnits);
-  else renderMenu();
+  else{
+    save.formation = battleUnits.filter(function(unit){ return unit.kind === 'ship'; });
+    persist(); renderMenu();
+  }
 });
 $('formationClose').addEventListener('click', function(){
   $('ovF').classList.add('hidden');
@@ -592,7 +608,6 @@ function startMatch(){
   M = [mkMother(0), mkMother(1)];
   heroes = []; drones = []; bullets = []; coins = []; asts = []; parts = []; texts = [];
   time = 0; endT = 0; winner = -1; shake = 0;
-  escortIndexCounter = 0;
   stats = {kills: 0, assists: 0, heroKills: 0, momDmg: 0, coins: 0, pk: 0, pa: 0, pd: 0};
   me = mkHero(0, save.sel, true, 'Du', save.up[save.sel]);
   heroes.push(me);
