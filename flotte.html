@@ -117,7 +117,7 @@
 <div id="menu"><div class="mwrap">
   <a id="back" href="index.html">‹ Spielhalle</a>
   <h1>Flottenkrieg</h1>
-  <p class="lead">Zerstöre das gegnerische Mutterschiff. Coins kaufen Mutterschiff-Upgrades oder im Kampf eine Reparatur (20 Coins für 30 % Leben); übrige Coins geben am Rundenende je 10 Coins einen Punkt. Nach jedem Tod kannst du dein Schiff wechseln.</p>
+  <p class="lead">Zerstöre das gegnerische Mutterschiff. In jeder Runde gibt es mindestens ein Schiff jeder Klasse. Coins kaufen Mutterschiff-Upgrades oder im Kampf eine Reparatur (20 Coins für 30 % Leben); übrige Coins geben am Rundenende je 10 Coins einen Punkt. Nach jedem Tod kannst du dein Schiff wechseln.</p>
   <div class="toprow">
     <div class="pts">Punkte <b id="ptsVal">0</b></div>
     <div class="seg" id="diff"></div>
@@ -611,13 +611,14 @@ function startMatch(){
   stats = {kills: 0, assists: 0, heroKills: 0, momDmg: 0, coins: 0, pk: 0, pa: 0, pd: 0};
   me = mkHero(0, save.sel, true, 'Du', save.up[save.sel]);
   heroes.push(me);
-  var pool = CIDS.slice();
+  var pool = CIDS.filter(function(cid){ return cid !== save.sel; });
   var a1 = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
   var a2 = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+  var firstEnemyClass = CIDS.filter(function(cid){ return cid !== save.sel && cid !== a1 && cid !== a2; })[0];
   heroes.push(mkHero(0, a1, false, CLASSES[a1].name, {d: 1, h: 1, s: 0}));
   heroes.push(mkHero(0, a2, false, CLASSES[a2].name, {d: 1, h: 1, s: 0}));
   for(var i = 0; i < diffCfg.foes; i++){
-    var ec = CIDS[Math.floor(Math.random() * CIDS.length)];
+    var ec = i === 0 ? firstEnemyClass : CIDS[Math.floor(Math.random() * CIDS.length)];
     heroes.push(mkHero(1, ec, false, CLASSES[ec].name, diffCfg.up));
   }
   for(i = 0; i < 14; i++) addAst();
