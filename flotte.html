@@ -82,6 +82,9 @@
   #healB:disabled{opacity:.45;}
   #formationB{left:calc(env(safe-area-inset-left,0px) + 12px);top:calc(env(safe-area-inset-top,0px) + 114px);
     border-color:rgba(93,224,230,.65);background:rgba(93,224,230,.14);font-weight:700;}
+  #ringB{left:calc(env(safe-area-inset-left,0px) + 12px);top:calc(env(safe-area-inset-top,0px) + 160px);
+    border-color:rgba(123,237,159,.6);background:rgba(123,237,159,.12);font-weight:700;}
+  #ringB.on{background:rgba(123,237,159,.38);box-shadow:0 0 0 4px rgba(123,237,159,.16);}
   #upB{left:calc(env(safe-area-inset-left,0px) + 12px);bottom:calc(env(safe-area-inset-bottom,0px) + 22px);
     border-color:rgba(255,200,87,.6);background:rgba(255,200,87,.12);font-weight:700;}
   #upB.ready{background:rgba(255,200,87,.32);animation:pul 1.2s infinite;}
@@ -111,6 +114,7 @@
 <button class="gbtn" id="pauseB">Pause</button>
 <button class="gbtn" id="healB" title="Kostet 20 Coins; heilt 30 % der Schiffshülle">Heilen ◎20 · 30%</button>
 <button class="gbtn" id="formationB">Formation rufen</button>
+<button class="gbtn" id="ringB" aria-pressed="false">Schutzring: AUS</button>
 <button class="gbtn" id="upB">Mutterschiff</button>
 <button class="gbtn" id="abB">Spezial</button>
 
@@ -565,6 +569,7 @@ $('formationClose').addEventListener('click', function(){
 var iw = 0, ih = 0, dpr = 1, insT = 0, insB = 0, insL = 0, insR = 0, sc = 1;
 var viewW = 500, cam = {x: MX, y: MYB};
 var state = 'menu';
+var protectionRing = false;
 var M, heroes, drones, bullets, coins, asts, parts, texts, me, diffCfg, stats, time, endT, winner, shake;
 var stick = null, keys = {};
 var uidC = 1;
@@ -578,6 +583,24 @@ function resize(){
   insL = parseFloat(cs.paddingLeft) || 0; insR = parseFloat(cs.paddingRight) || 0;
 }
 window.addEventListener('resize', resize);
+function setProtectionRing(active){
+  protectionRing = !!active;
+  var button = $('ringB');
+  button.textContent = 'Schutzring: ' + (protectionRing ? 'AN' : 'AUS');
+  button.className = 'gbtn' + (protectionRing ? ' on' : '');
+  button.setAttribute('aria-pressed', protectionRing ? 'true' : 'false');
+}
+function updateProtectionRing(){
+  if(!protectionRing || !me) return;
+  var units = heroes.filter(function(h){ return h.team === 0 && h.alive && !h.me; })
+    .concat(drones.filter(function(d){ return d.team === 0 && !d.dead; }));
+  var radius = Math.min(360, Math.max(130, units.length * 22));
+  units.forEach(function(unit, i){
+    var angle = i / units.length * 6.283185307179586 - Math.PI / 2;
+    unit.guardX = me.x + Math.cos(angle) * radius;
+    unit.guardY = me.y + Math.sin(angle) * radius;
+  });
+}
 
 function mkMother(team){
   return {team: team, kind: 'm', x: MX, y: team === 0 ? MYB : MYT, r: 105, hp: 3500, max: 3500, shield: 0, shMax: 0, hurtT: 10,
@@ -624,9 +647,10 @@ function startMatch(){
   for(i = 0; i < 14; i++) addAst();
   cam.x = me.x; cam.y = me.y;
   state = 'play';
+  setProtectionRing(false);
   $('menu').classList.add('hidden');
   hideOv(); $('ovU').classList.add('hidden'); $('ovF').classList.add('hidden'); $('shipOv').classList.add('hidden'); $('ovCall').classList.add('hidden');
-  ['pauseB', 'healB', 'formationB', 'upB', 'abB'].forEach(function(id){ $(id).style.display = 'block'; });
+  ['pauseB', 'healB', 'formationB', 'ringB', 'upB', 'abB'].forEach(function(id){ $(id).style.display = 'block'; });
   $('abB').textContent = CLASSES[me.cid].ab;
 }
 
@@ -865,7 +889,11 @@ function updateDrone(d, dt){
     d.ang = Math.atan2(foeM.y - d.y, foeM.x - d.x);
     if(d.fireT <= 0){ shoot(d, d.ang, 360, d.dmg, 0.9, {}); d.fireT = d.iv; }
   }
-  if(d.team === 0 && d.formationSlot && me){
+  if(protectionRing && d.team === 0 && me){
+    var ringDx = d.guardX - d.x, ringDy = d.guardY - d.y, ringDist = Math.hypot(ringDx, ringDy);
+    if(ringDist > 24){ gx = ringDx / ringDist; gy = ringDy / ringDist; }
+    else{ gx = 0; gy = 0; }
+  }else if(d.team === 0 && d.formationSlot && me){
     var fx = me.x + d.formationSlot.x, fy = me.y + d.formationSlot.y;
     var dx = fx - d.x, dy = fy - d.y, distToSlot = Math.hypot(dx, dy);
     if(distToSlot > 24){ gx = dx / distToSlot; gy = dy / distToSlot; }
@@ -937,7 +965,9 @@ function heroThink(h){
     var fd = dst(foe, h);
     if(fd > range * 0.7){ gx = foe.x; gy = foe.y; } else { gx = h.x + (Math.random() - 0.5) * 100; gy = h.y; }
   }
-  if(h.escort && me){
+  if(protectionRing && h.team === 0 && !h.me){
+    gx = h.guardX; gy = h.guardY;
+  }else if(h.escort && me){
     var fx = me.x + h.escortDx, fy = me.y + h.escortDy;
     if(Math.hypot(h.x - fx, h.y - fy) < 30) h.escortArriving = false;
     gx = fx; gy = fy;
@@ -1008,6 +1038,7 @@ function update(dt){
   if(kx || ky){ var kl = Math.hypot(kx, ky); sx = kx / kl; sy = ky / kl; mag = 1; }
   me.ix = sx * mag; me.iy = sy * mag;
   var auto = !!globalThis.__auto;
+  updateProtectionRing();
 
   for(i = 0; i < heroes.length; i++){
     h = heroes[i];
@@ -1046,6 +1077,7 @@ function update(dt){
   }
 
   /* Drohnen */
+  updateProtectionRing();
   for(i = 0; i < drones.length; i++){
     d = drones[i]; if(d.dead) continue;
     updateDrone(d, dt);
@@ -1161,7 +1193,8 @@ function endMatch(win){
   burst(m.x, m.y, 90, '#ffc857', 340); burst(m.x, m.y, 60, win ? '#ff6b6b' : '#5de0e6', 260);
   beep(80, 0.8, 'sawtooth', 0.08);
   $('shipOv').classList.add('hidden');
-  ['pauseB', 'healB', 'formationB', 'upB', 'abB'].forEach(function(id){ $(id).style.display = 'none'; });
+  setProtectionRing(false);
+  ['pauseB', 'healB', 'formationB', 'ringB', 'upB', 'abB'].forEach(function(id){ $(id).style.display = 'none'; });
 }
 
 function showResult(){
@@ -1217,7 +1250,8 @@ var ovMode = '';
 function hideOv(){ $('ov').classList.add('hidden'); ovMode = ''; }
 function goMenu(){
   state = 'menu'; hideOv(); $('ovU').classList.add('hidden'); $('ovF').classList.add('hidden'); $('shipOv').classList.add('hidden'); $('ovCall').classList.add('hidden');
-  ['pauseB', 'healB', 'formationB', 'upB', 'abB'].forEach(function(id){ $(id).style.display = 'none'; });
+  setProtectionRing(false);
+  ['pauseB', 'healB', 'formationB', 'ringB', 'upB', 'abB'].forEach(function(id){ $(id).style.display = 'none'; });
   renderMenu(); $('menu').classList.remove('hidden');
 }
 $('ovB1').addEventListener('click', function(){
@@ -1270,6 +1304,9 @@ $('formationB').addEventListener('click', function(){
   $('shipOv').classList.add('hidden');
   renderCallFormation();
   $('ovCall').classList.remove('hidden');
+});
+$('ringB').addEventListener('click', function(){
+  if(state === 'play') setProtectionRing(!protectionRing);
 });
 $('callClose').addEventListener('click', function(){
   $('ovCall').classList.add('hidden');
