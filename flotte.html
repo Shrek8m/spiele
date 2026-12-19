@@ -85,6 +85,8 @@
   #ringB{left:calc(env(safe-area-inset-left,0px) + 12px);top:calc(env(safe-area-inset-top,0px) + 160px);
     border-color:rgba(123,237,159,.6);background:rgba(123,237,159,.12);font-weight:700;}
   #ringB.on{background:rgba(123,237,159,.38);box-shadow:0 0 0 4px rgba(123,237,159,.16);}
+  #planB{left:calc(env(safe-area-inset-left,0px) + 12px);top:calc(env(safe-area-inset-top,0px) + 206px);
+    border-color:rgba(255,200,87,.65);background:rgba(255,200,87,.14);font-weight:700;}
   #upB{left:calc(env(safe-area-inset-left,0px) + 12px);bottom:calc(env(safe-area-inset-bottom,0px) + 22px);
     border-color:rgba(255,200,87,.6);background:rgba(255,200,87,.12);font-weight:700;}
   #upB.ready{background:rgba(255,200,87,.32);animation:pul 1.2s infinite;}
@@ -104,6 +106,21 @@
   .urow{display:flex;align-items:center;justify-content:space-between;background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:8px;text-align:left;}
   .urow b{display:block;font-size:.98rem;} .urow small{color:var(--dim);font-size:.76rem;}
   .urow .pips{color:var(--gold);letter-spacing:2px;font-size:.75rem;}
+  #ovPlan{z-index:8;padding:12px;}
+  .planBox{width:min(760px,100%);max-width:760px;text-align:left;}
+  .planBox h2{text-align:center;font-size:1.6rem;}
+  .planBox>p{text-align:center;margin-bottom:8px;}
+  #planGroups{display:flex;gap:6px;overflow-x:auto;padding:3px 1px 8px;scrollbar-width:thin;}
+  #planGroups .choice{flex:0 0 auto;width:auto;min-width:120px;margin:0;padding:8px 10px;text-align:center;}
+  #planGroups .choice small{white-space:nowrap;}
+  #planTools{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 auto 8px;max-width:440px;}
+  #planSelected{color:var(--dim);font-size:.82rem;text-align:center;flex:1;}
+  #planSplit{border:1px solid var(--line);border-radius:10px;background:#2c2f5c;padding:8px 10px;white-space:nowrap;}
+  #planSplit:disabled{opacity:.45;}
+  #attackBoard{display:block;width:auto;height:min(56vh,560px);max-width:88vw;min-height:250px;aspect-ratio:7/16;
+    margin:0 auto 8px;border:1.5px solid var(--line);border-radius:16px;touch-action:none;background:#0a0b1e;}
+  #attackBoard text{font-family:ui-rounded,-apple-system,system-ui,sans-serif;pointer-events:none;}
+  .planBox .btn2{margin-top:7px;}
   #probe{position:fixed;visibility:hidden;pointer-events:none;
     padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);}
 </style>
@@ -115,6 +132,7 @@
 <button class="gbtn" id="healB" title="Kostet 20 Coins; heilt 30 % der Schiffshülle">Heilen ◎20 · 30%</button>
 <button class="gbtn" id="formationB">Formation rufen</button>
 <button class="gbtn" id="ringB" aria-pressed="false">Schutzring: AUS</button>
+<button class="gbtn" id="planB">Angriffsplan</button>
 <button class="gbtn" id="upB">Mutterschiff</button>
 <button class="gbtn" id="abB">Spezial</button>
 
@@ -144,6 +162,19 @@
   </div>
   <button class="btn2" id="formationSave">Formation speichern</button>
   <button class="btn2 alt" id="formationClose">Zurück</button>
+</div></div>
+
+<div class="ov hidden" id="ovPlan"><div class="box planBox">
+  <h2>Angriffsplan</h2>
+  <p>Wähle eine Einheitengruppe und ziehe auf dem Schlachtfeld einen Pfeil vom Anflugpunkt zum Ziel. Nur vorhandene Verbündete werden befehligt.</p>
+  <div id="planGroups" aria-label="Einheitengruppen"></div>
+  <div id="planTools">
+    <span id="planSelected"></span>
+    <button id="planSplit" type="button">Gruppe teilen</button>
+  </div>
+  <svg id="attackBoard" viewBox="0 0 1400 3200" role="img" aria-label="Schlachtfeld: Pfeil ziehen, um einen Angriffsweg festzulegen"></svg>
+  <button class="btn2" id="planSave">Angriffsplan übernehmen</button>
+  <button class="btn2 alt" id="planClose">Abbrechen</button>
 </div></div>
 
 <div class="ov hidden" id="shipOv"><div class="box">
@@ -356,6 +387,8 @@ function renderMenu(){
 }
 
 var draftFormation = [], formationEditorMode = 'hangar';
+var attackGroups = [], attackDraft = [], attackGroupCounter = 0, attackGroupsInitialized = false;
+var selectedAttackGroup = null, drawingAttackRoute = false;
 function formationSummary(units){
   if(!units.length) return 'keine';
   var counts = {};
@@ -372,6 +405,204 @@ function availableDrones(heavy){
 function availableShips(cid){
   if(!heroes) return [];
   return heroes.filter(function(h){ return h.team === 0 && h.alive && !h.me && h.cid === cid; });
+}
+function isAvailableAttackUnit(unit){
+  return unit.kind === 'h' ? unit.team === 0 && unit.alive && !unit.me :
+    unit.kind === 'd' && unit.team === 0 && !unit.dead;
+}
+function attackUnitKey(unit){
+  return unit.kind === 'h' ? 'ship-' + unit.cid : 'drone-' + (unit.heavy ? 'heavy' : 'light');
+}
+function attackUnitName(unit){
+  return unit.kind === 'h' ? CLASSES[unit.cid].name : (unit.heavy ? 'Schwere Drohne' : 'Drohne');
+}
+function attackUnitColor(unit){
+  return unit.kind === 'h' ? CLASSES[unit.cid].color : (unit.heavy ? '#ffc857' : '#6fe7f2');
+}
+function cloneAttackRoute(route){
+  return route ? {start: {x: route.start.x, y: route.start.y}, target: {x: route.target.x, y: route.target.y}} : null;
+}
+function cloneAttackGroup(group){
+  return {id: group.id, kind: group.kind, cid: group.cid, heavy: group.heavy,
+    units: group.units.slice(), route: cloneAttackRoute(group.route)};
+}
+function newAttackGroup(key, units){
+  var unit = units[0];
+  return {id: ++attackGroupCounter, kind: unit.kind, cid: unit.cid, heavy: unit.heavy,
+    units: units.slice(), route: null, key: key};
+}
+function syncAttackGroups(){
+  attackGroups.forEach(function(group){
+    group.units = group.units.filter(isAvailableAttackUnit);
+  });
+  attackGroups = attackGroups.filter(function(group){ return group.units.length > 0; });
+  var assigned = [];
+  attackGroups.forEach(function(group){ group.units.forEach(function(unit){ assigned.push(unit); }); });
+  var available = heroes.filter(isAvailableAttackUnit).concat(drones.filter(isAvailableAttackUnit));
+  var unassigned = available.filter(function(unit){ return assigned.indexOf(unit) === -1; });
+  var byType = {};
+  unassigned.forEach(function(unit){
+    var key = attackUnitKey(unit);
+    if(!byType[key]) byType[key] = [];
+    byType[key].push(unit);
+  });
+  Object.keys(byType).forEach(function(key){
+    var units = byType[key];
+    var group = newAttackGroup(key, units);
+    if(attackGroupsInitialized && units[0].attackPlan){
+      group.route = {start: {x: units[0].attackPlan.start.x, y: units[0].attackPlan.start.y},
+        target: {x: units[0].attackPlan.target.x, y: units[0].attackPlan.target.y}};
+    }
+    attackGroups.push(group);
+  });
+  attackGroupsInitialized = true;
+  if(!attackGroups.some(function(group){ return group.id === selectedAttackGroup; })){
+    selectedAttackGroup = attackGroups.length ? attackGroups[0].id : null;
+  }
+}
+function renderAttackGroups(){
+  var list = $('planGroups');
+  list.innerHTML = '';
+  var typeCounts = {};
+  attackDraft.forEach(function(group){
+    var key = group.kind === 'h' ? 'ship-' + group.cid : 'drone-' + (group.heavy ? 'heavy' : 'light');
+    typeCounts[key] = (typeCounts[key] || 0) + 1;
+    var name = group.kind === 'h' ? CLASSES[group.cid].name : (group.heavy ? 'Schwere Drohne' : 'Drohne');
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'choice' + (group.id === selectedAttackGroup ? ' on' : '');
+    button.setAttribute('aria-pressed', group.id === selectedAttackGroup ? 'true' : 'false');
+    button.innerHTML = '<b>' + name + ' ' + typeCounts[key] + '</b><small>' + group.units.length +
+      ' vorhanden · ' + (group.route ? 'Route geplant' : 'kein Befehl') + '</small>';
+    button.addEventListener('click', function(){
+      selectedAttackGroup = group.id;
+      renderAttackPlanner();
+    });
+    list.appendChild(button);
+  });
+  var selected = attackDraft.find(function(group){ return group.id === selectedAttackGroup; });
+  $('planSelected').textContent = selected ? attackUnitName(selected.units[0]) + ' · ' + selected.units.length + ' Einheiten' :
+    'Keine verbündeten Einheiten verfügbar';
+  $('planSplit').disabled = !selected || selected.units.length < 2;
+  $('planSave').disabled = !attackDraft.length;
+}
+function drawAttackBoard(){
+  var svg = $('attackBoard'), parts = [];
+  parts.push('<defs><marker id="planArrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto" markerUnits="userSpaceOnUse"><path d="M1 1 L11 6 L1 11 Z" fill="#ffc857"/></marker>' +
+    '<marker id="planArrowMuted" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto" markerUnits="userSpaceOnUse"><path d="M1 1 L11 6 L1 11 Z" fill="#b9bbe6"/></marker></defs>');
+  parts.push('<rect width="1400" height="3200" fill="#0a0b1e"/>');
+  parts.push('<rect x="0" y="0" width="1400" height="1600" fill="rgba(255,107,107,.07)"/>');
+  parts.push('<rect x="0" y="1600" width="1400" height="1600" fill="rgba(93,224,230,.07)"/>');
+  for(var x = 200; x < 1400; x += 200) parts.push('<path d="M' + x + ' 0V3200" stroke="rgba(120,130,220,.13)" stroke-width="4"/>');
+  for(var y = 200; y < 3200; y += 200) parts.push('<path d="M0 ' + y + 'H1400" stroke="rgba(120,130,220,.13)" stroke-width="4"/>');
+  parts.push('<path d="M0 1600H1400" stroke="rgba(255,255,255,.35)" stroke-width="5" stroke-dasharray="24 24"/>');
+  parts.push('<circle cx="700" cy="1600" r="115" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="5"/>');
+  if(M){
+    parts.push('<circle cx="' + M[1].x + '" cy="' + M[1].y + '" r="105" fill="#3b171f" stroke="#ff6b6b" stroke-width="14"/>');
+    parts.push('<text x="' + M[1].x + '" y="' + (M[1].y + 8) + '" text-anchor="middle" fill="#ffd7d2" font-size="54">Gegner</text>');
+    parts.push('<circle cx="' + M[0].x + '" cy="' + M[0].y + '" r="105" fill="#10233b" stroke="#5de0e6" stroke-width="14"/>');
+    parts.push('<text x="' + M[0].x + '" y="' + (M[0].y + 8) + '" text-anchor="middle" fill="#bffcff" font-size="54">DU</text>');
+  }
+  attackDraft.forEach(function(group){
+    if(!group.route) return;
+    var color = group.id === selectedAttackGroup ? '#ffc857' : '#b9bbe6';
+    var opacity = group.id === selectedAttackGroup ? 1 : 0.62;
+    parts.push('<path d="M' + group.route.start.x + ' ' + group.route.start.y + ' L' + group.route.target.x + ' ' + group.route.target.y +
+      '" fill="none" stroke="' + color + '" stroke-width="' + (group.id === selectedAttackGroup ? 20 : 12) +
+      '" stroke-linecap="round" stroke-dasharray="' + (group.id === selectedAttackGroup ? 'none' : '34 24') +
+      '" marker-end="url(#' + (group.id === selectedAttackGroup ? 'planArrow' : 'planArrowMuted') + ')" opacity="' + opacity + '"/>');
+    parts.push('<circle cx="' + group.route.start.x + '" cy="' + group.route.start.y + '" r="22" fill="' + color + '" opacity=".9"/>');
+  });
+  var selected = attackDraft.find(function(group){ return group.id === selectedAttackGroup; });
+  if(drawingAttackRoute && selected && selected.route){
+    parts.push('<path d="M' + selected.route.start.x + ' ' + selected.route.start.y + ' L' + selected.route.target.x + ' ' + selected.route.target.y +
+      '" fill="none" stroke="#ffc857" stroke-width="20" stroke-linecap="round" marker-end="url(#planArrow)"/>');
+  }
+  heroes.concat(drones).forEach(function(unit){
+    if(!isAvailableAttackUnit(unit)) return;
+    var group = attackDraft.find(function(candidate){ return candidate.units.indexOf(unit) !== -1; });
+    var color = group ? attackUnitColor(unit) : '#6b728d';
+    var radius = unit.kind === 'h' ? 34 : (unit.heavy ? 38 : 23);
+    var label = unit.kind === 'h' ? unit.cid : (unit.heavy ? 'D' : '·');
+    parts.push('<circle cx="' + unit.x + '" cy="' + unit.y + '" r="' + radius + '" fill="#101426" stroke="' + color + '" stroke-width="12"/>');
+    parts.push('<text x="' + unit.x + '" y="' + (unit.y + (unit.kind === 'h' ? 13 : 10)) + '" text-anchor="middle" fill="' + color + '" font-size="38" font-weight="800">' + label + '</text>');
+  });
+  svg.innerHTML = parts.join('');
+}
+function renderAttackPlanner(){
+  renderAttackGroups();
+  drawAttackBoard();
+}
+function attackBoardPoint(event){
+  var rect = $('attackBoard').getBoundingClientRect();
+  return {x: Math.max(60, Math.min(WW - 60, Math.round((event.clientX - rect.left) / rect.width * WW))),
+    y: Math.max(60, Math.min(WH - 60, Math.round((event.clientY - rect.top) / rect.height * WH)))};
+}
+function openAttackPlanner(){
+  if(state !== 'play') return;
+  syncAttackGroups();
+  attackDraft = attackGroups.map(cloneAttackGroup);
+  state = 'planning';
+  drawingAttackRoute = false;
+  $('shipOv').classList.add('hidden');
+  renderAttackPlanner();
+  $('ovPlan').classList.remove('hidden');
+}
+function closeAttackPlanner(saveChanges){
+  if(saveChanges){
+    attackGroups = attackDraft.map(cloneAttackGroup);
+    heroes.concat(drones).forEach(function(unit){
+      if(isAvailableAttackUnit(unit)) unit.attackPlan = null;
+    });
+    attackGroups.forEach(function(group){
+      group.units.forEach(function(unit){
+        if(!isAvailableAttackUnit(unit) || !group.route) return;
+        unit.attackPlan = {start: {x: group.route.start.x, y: group.route.start.y},
+          target: {x: group.route.target.x, y: group.route.target.y}, phase: 0};
+      });
+    });
+  }
+  drawingAttackRoute = false;
+  $('ovPlan').classList.add('hidden');
+  state = 'play';
+  if(!me.alive) $('shipOv').classList.remove('hidden');
+}
+function splitAttackGroup(){
+  var group = attackDraft.find(function(candidate){ return candidate.id === selectedAttackGroup; });
+  if(!group || group.units.length < 2) return;
+  var splitAt = Math.ceil(group.units.length / 2);
+  var secondUnits = group.units.splice(splitAt);
+  var second = {id: ++attackGroupCounter, kind: group.kind, cid: group.cid, heavy: group.heavy,
+    units: secondUnits, route: cloneAttackRoute(group.route), key: group.key};
+  attackDraft.push(second);
+  selectedAttackGroup = second.id;
+  renderAttackPlanner();
+}
+function attackPointerDown(event){
+  if(state !== 'planning' || event.button > 0) return;
+  var group = attackDraft.find(function(candidate){ return candidate.id === selectedAttackGroup; });
+  if(!group) return;
+  event.preventDefault();
+  group.route = {start: attackBoardPoint(event), target: attackBoardPoint(event)};
+  drawingAttackRoute = true;
+  $('attackBoard').setPointerCapture(event.pointerId);
+  drawAttackBoard();
+}
+function attackPointerMove(event){
+  if(!drawingAttackRoute || state !== 'planning') return;
+  var group = attackDraft.find(function(candidate){ return candidate.id === selectedAttackGroup; });
+  if(!group || !group.route) return;
+  group.route.target = attackBoardPoint(event);
+  drawAttackBoard();
+}
+function attackPointerUp(event){
+  if(!drawingAttackRoute) return;
+  attackPointerMove(event);
+  drawingAttackRoute = false;
+  var group = attackDraft.find(function(candidate){ return candidate.id === selectedAttackGroup; });
+  if(group && group.route && Math.hypot(group.route.target.x - group.route.start.x,
+      group.route.target.y - group.route.start.y) < 40) group.route = null;
+  drawAttackBoard();
 }
 function renderFormation(){
   var types = $('formationTypes'), droneTypes = $('droneTypes'), pieces = $('formationPieces'), board = $('formationBoard');
@@ -646,6 +877,7 @@ function startMatch(){
   uidC = 1;
   M = [mkMother(0), mkMother(1)];
   heroes = []; drones = []; bullets = []; coins = []; asts = []; parts = []; texts = [];
+  attackGroups = []; attackDraft = []; attackGroupCounter = 0; attackGroupsInitialized = false; selectedAttackGroup = null;
   time = 0; endT = 0; winner = -1; shake = 0;
   stats = {kills: 0, assists: 0, heroKills: 0, momDmg: 0, coins: 0, pk: 0, pa: 0, pd: 0};
   me = mkHero(0, save.sel, true, 'Du', save.up[save.sel]);
@@ -666,7 +898,7 @@ function startMatch(){
   setProtectionRing(false);
   $('menu').classList.add('hidden');
   hideOv(); $('ovU').classList.add('hidden'); $('ovF').classList.add('hidden'); $('shipOv').classList.add('hidden'); $('ovCall').classList.add('hidden');
-  ['pauseB', 'healB', 'formationB', 'ringB', 'upB', 'abB'].forEach(function(id){ $(id).style.display = 'block'; });
+  ['pauseB', 'healB', 'formationB', 'ringB', 'planB', 'upB', 'abB'].forEach(function(id){ $(id).style.display = 'block'; });
   $('abB').textContent = CLASSES[me.cid].ab;
 }
 
@@ -915,6 +1147,14 @@ function updateDrone(d, dt){
     if(distToSlot > 24){ gx = dx / distToSlot; gy = dy / distToSlot; }
     else{ gx = 0; gy = 0; }
   }
+  if(d.team === 0 && d.attackPlan){
+    if(d.attackPlan.phase === 0 && dst(d, d.attackPlan.start) < 45) d.attackPlan.phase = 1;
+    if(d.attackPlan.phase === 1 && dst(d, d.attackPlan.target) < 45) d.attackPlan.phase = 2;
+    var waypoint = d.attackPlan.phase === 0 ? d.attackPlan.start : d.attackPlan.target;
+    var planDx = waypoint.x - d.x, planDy = waypoint.y - d.y, planDist = Math.hypot(planDx, planDy);
+    if(planDist > 24){ gx = planDx / planDist; gy = planDy / planDist; }
+    else{ gx = 0; gy = 0; }
+  }
   d.vx += (gx * spd - d.vx) * Math.min(1, dt * 3);
   d.vy += (gy * spd - d.vy) * Math.min(1, dt * 3);
   d.fireT -= dt;
@@ -987,6 +1227,12 @@ function heroThink(h){
     var fx = me.x + h.escortDx, fy = me.y + h.escortDy;
     if(Math.hypot(h.x - fx, h.y - fy) < 30) h.escortArriving = false;
     gx = fx; gy = fy;
+  }
+  if(h.team === 0 && !h.me && h.attackPlan){
+    if(h.attackPlan.phase === 0 && dst(h, h.attackPlan.start) < 45) h.attackPlan.phase = 1;
+    if(h.attackPlan.phase === 1 && dst(h, h.attackPlan.target) < 45) h.attackPlan.phase = 2;
+    var waypoint = h.attackPlan.phase === 0 ? h.attackPlan.start : h.attackPlan.target;
+    gx = waypoint.x; gy = waypoint.y;
   }
   h.tx = Math.max(60, Math.min(WW - 60, gx)); h.ty = Math.max(60, Math.min(WH - 60, gy));
   if(Math.random() < 0.2) h.strafe = -h.strafe;
@@ -1210,7 +1456,7 @@ function endMatch(win){
   beep(80, 0.8, 'sawtooth', 0.08);
   $('shipOv').classList.add('hidden');
   setProtectionRing(false);
-  ['pauseB', 'healB', 'formationB', 'ringB', 'upB', 'abB'].forEach(function(id){ $(id).style.display = 'none'; });
+  ['pauseB', 'healB', 'formationB', 'ringB', 'planB', 'upB', 'abB'].forEach(function(id){ $(id).style.display = 'none'; });
 }
 
 function showResult(){
@@ -1267,7 +1513,7 @@ function hideOv(){ $('ov').classList.add('hidden'); ovMode = ''; }
 function goMenu(){
   state = 'menu'; hideOv(); $('ovU').classList.add('hidden'); $('ovF').classList.add('hidden'); $('shipOv').classList.add('hidden'); $('ovCall').classList.add('hidden');
   setProtectionRing(false);
-  ['pauseB', 'healB', 'formationB', 'ringB', 'upB', 'abB'].forEach(function(id){ $(id).style.display = 'none'; });
+  ['pauseB', 'healB', 'formationB', 'ringB', 'planB', 'upB', 'abB'].forEach(function(id){ $(id).style.display = 'none'; });
   renderMenu(); $('menu').classList.remove('hidden');
 }
 $('ovB1').addEventListener('click', function(){
@@ -1320,6 +1566,17 @@ $('formationB').addEventListener('click', function(){
   $('shipOv').classList.add('hidden');
   renderCallFormation();
   $('ovCall').classList.remove('hidden');
+});
+$('planB').addEventListener('click', openAttackPlanner);
+$('planSplit').addEventListener('click', splitAttackGroup);
+$('planSave').addEventListener('click', function(){ closeAttackPlanner(true); });
+$('planClose').addEventListener('click', function(){ closeAttackPlanner(false); });
+$('attackBoard').addEventListener('pointerdown', attackPointerDown);
+$('attackBoard').addEventListener('pointermove', attackPointerMove);
+$('attackBoard').addEventListener('pointerup', attackPointerUp);
+$('attackBoard').addEventListener('pointercancel', attackPointerUp);
+$('ovPlan').addEventListener('click', function(e){
+  if(e.target === $('ovPlan')) closeAttackPlanner(false);
 });
 $('ringB').addEventListener('click', function(){
   if(state === 'play') setProtectionRing(!protectionRing);
