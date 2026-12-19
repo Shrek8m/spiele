@@ -609,7 +609,7 @@ function updateProtectionRing(){
   }
   var focusAngle = Math.atan2(focus.y - me.y, focus.x - me.x);
   var arc = Math.PI * 2 / 3;
-  var radius = Math.min(360, Math.max(130, units.length * 22));
+  var radius = 130;
   units.forEach(function(unit, i){
     var offset = units.length > 1 ? (i / (units.length - 1) - 0.5) * arc : 0;
     var angle = focusAngle + offset;
