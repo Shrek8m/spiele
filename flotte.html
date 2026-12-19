@@ -594,9 +594,25 @@ function updateProtectionRing(){
   if(!protectionRing || !me) return;
   var units = heroes.filter(function(h){ return h.team === 0 && h.alive && !h.me; })
     .concat(drones.filter(function(d){ return d.team === 0 && !d.dead; }));
+  var focus = M[1], focusDist = dst(me, focus), candidate, candidateDist, i;
+  for(i = 0; i < heroes.length; i++){
+    candidate = heroes[i];
+    if(candidate.team === 0 || !candidate.alive) continue;
+    candidateDist = dst(me, candidate);
+    if(candidateDist < focusDist){ focus = candidate; focusDist = candidateDist; }
+  }
+  for(i = 0; i < drones.length; i++){
+    candidate = drones[i];
+    if(candidate.team === 0 || candidate.dead) continue;
+    candidateDist = dst(me, candidate);
+    if(candidateDist < focusDist){ focus = candidate; focusDist = candidateDist; }
+  }
+  var focusAngle = Math.atan2(focus.y - me.y, focus.x - me.x);
+  var arc = Math.PI * 2 / 3;
   var radius = Math.min(360, Math.max(130, units.length * 22));
   units.forEach(function(unit, i){
-    var angle = i / units.length * 6.283185307179586 - Math.PI / 2;
+    var offset = units.length > 1 ? (i / (units.length - 1) - 0.5) * arc : 0;
+    var angle = focusAngle + offset;
     unit.guardX = me.x + Math.cos(angle) * radius;
     unit.guardY = me.y + Math.sin(angle) * radius;
   });
