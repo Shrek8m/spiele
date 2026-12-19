@@ -65,6 +65,8 @@
   #healB{left:calc(env(safe-area-inset-left,0px) + 12px);top:calc(env(safe-area-inset-top,0px) + 68px);
     border-color:rgba(123,237,159,.6);background:rgba(123,237,159,.12);font-weight:700;}
   #healB:disabled{opacity:.45;}
+  #formationB{left:calc(env(safe-area-inset-left,0px) + 12px);top:calc(env(safe-area-inset-top,0px) + 114px);
+    border-color:rgba(93,224,230,.65);background:rgba(93,224,230,.14);font-weight:700;}
   #upB{left:calc(env(safe-area-inset-left,0px) + 12px);bottom:calc(env(safe-area-inset-bottom,0px) + 22px);
     border-color:rgba(255,200,87,.6);background:rgba(255,200,87,.12);font-weight:700;}
   #upB.ready{background:rgba(255,200,87,.32);animation:pul 1.2s infinite;}
@@ -93,6 +95,7 @@
 <canvas id="c"></canvas>
 <button class="gbtn" id="pauseB">Pause</button>
 <button class="gbtn" id="healB" title="Kostet 20 Coins; heilt 30 % der Schiffshülle">Heilen ◎20 · 30%</button>
+<button class="gbtn" id="formationB">Formation rufen</button>
 <button class="gbtn" id="upB">Mutterschiff</button>
 <button class="gbtn" id="abB">Spezial</button>
 
@@ -125,6 +128,13 @@
   <p>Wähle dein Schiff für den Wiedereinsatz in 6 Sekunden. Du kannst nach jedem Tod erneut wechseln.</p>
   <div class="shipChoices" id="shipChoices"></div>
   <button class="btn2 alt" id="shipKeep"></button>
+</div></div>
+
+<div class="ov hidden" id="ovCall"><div class="box">
+  <h2>Formation rufen</h2>
+  <p>Der Kampf ist pausiert. Wähle eine Flotte; deine Eskortschiffe fliegen zu dir und bleiben bis zu ihrer Zerstörung an deiner Seite.</p>
+  <div id="callChoices"></div>
+  <button class="btn2 alt" id="callClose">Abbrechen</button>
 </div></div>
 
 <div class="ov hidden" id="ovU"><div class="box">
@@ -181,6 +191,7 @@ var FORMATION_PRESETS = [
   {name: 'Volle Eskorte', ships: CIDS.slice(), info: 'Alle vier Schiffstypen'}
 ];
 var HEAL_COST = 20, HEAL_FRACTION = 0.3;
+var escortIndexCounter = 0;
 
 /* ============ Speicherstand ============ */
 var SAVEKEY = 'flotte_save_v1';
@@ -303,6 +314,43 @@ function renderFormation(){
     choicesEl.appendChild(label);
   });
 }
+function renderCallFormation(){
+  var choices = $('callChoices');
+  choices.innerHTML = '';
+  var fleets = FORMATION_PRESETS.concat([{
+    name: 'Meine Flotte',
+    ships: save.formation.slice(),
+    info: save.formation.length ? save.formation.map(function(cid){ return CLASSES[cid].name; }).join(' + ') : 'Im Hangar noch keine Schiffe gewählt'
+  }]);
+  fleets.forEach(function(fleet){
+    var button = document.createElement('button');
+    button.className = 'choice';
+    button.disabled = fleet.ships.length === 0;
+    button.innerHTML = '<b>' + fleet.name + '</b><small>' + fleet.info + '</small>';
+    button.addEventListener('click', function(){ summonFormation(fleet.ships); });
+    choices.appendChild(button);
+  });
+}
+function summonFormation(ships){
+  if(state !== 'formation') return;
+  var selected = CIDS.filter(function(cid){ return ships.indexOf(cid) !== -1; });
+  if(!selected.length) return;
+  selected.forEach(function(cid){
+    var slot = escortIndexCounter++;
+    var escort = mkHero(0, cid, false, CLASSES[cid].name + ' · Eskorte', {d: 1, h: 1, s: 0});
+    var angle = slot * 2.399963229728653;
+    escort.x = Math.max(escort.r, Math.min(WW - escort.r, me.x + Math.cos(angle) * 340));
+    escort.y = Math.max(escort.r, Math.min(WH - escort.r, me.y + Math.sin(angle) * 340));
+    escort.tx = escort.x; escort.ty = escort.y;
+    escort.vx = 0; escort.vy = 0; escort.think = 0;
+    escort.inv = 1.5; escort.escort = true; escort.escortIndex = slot; escort.escortArriving = true;
+    heroes.push(escort);
+  });
+  $('ovCall').classList.add('hidden');
+  state = 'play';
+  banner('Formation im Anflug', 2);
+  if(!me.alive) $('shipOv').classList.remove('hidden');
+}
 $('formationBtn').addEventListener('click', function(){
   draftFormation = save.formation.slice();
   renderFormation(); $('ovF').classList.remove('hidden');
@@ -360,6 +408,7 @@ function startMatch(){
   M = [mkMother(0), mkMother(1)];
   heroes = []; drones = []; bullets = []; coins = []; asts = []; parts = []; texts = [];
   time = 0; endT = 0; winner = -1; shake = 0;
+  escortIndexCounter = 0;
   stats = {kills: 0, assists: 0, heroKills: 0, momDmg: 0, coins: 0, pk: 0, pa: 0, pd: 0};
   me = mkHero(0, save.sel, true, 'Du', save.up[save.sel]);
   heroes.push(me);
@@ -368,11 +417,6 @@ function startMatch(){
   var a2 = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
   heroes.push(mkHero(0, a1, false, CLASSES[a1].name, {d: 1, h: 1, s: 0}));
   heroes.push(mkHero(0, a2, false, CLASSES[a2].name, {d: 1, h: 1, s: 0}));
-  save.formation.forEach(function(cid, i){
-    var escort = mkHero(0, cid, false, CLASSES[cid].name + ' · Eskorte', {d: 1, h: 1, s: 0});
-    escort.escort = true; escort.escortIndex = i;
-    heroes.push(escort);
-  });
   for(var i = 0; i < diffCfg.foes; i++){
     var ec = CIDS[Math.floor(Math.random() * CIDS.length)];
     heroes.push(mkHero(1, ec, false, CLASSES[ec].name, diffCfg.up));
@@ -381,8 +425,8 @@ function startMatch(){
   cam.x = me.x; cam.y = me.y;
   state = 'play';
   $('menu').classList.add('hidden');
-  hideOv(); $('ovU').classList.add('hidden'); $('ovF').classList.add('hidden'); $('shipOv').classList.add('hidden');
-  ['pauseB', 'healB', 'upB', 'abB'].forEach(function(id){ $(id).style.display = 'block'; });
+  hideOv(); $('ovU').classList.add('hidden'); $('ovF').classList.add('hidden'); $('shipOv').classList.add('hidden'); $('ovCall').classList.add('hidden');
+  ['pauseB', 'healB', 'formationB', 'upB', 'abB'].forEach(function(id){ $(id).style.display = 'block'; });
   $('abB').textContent = CLASSES[me.cid].ab;
 }
 
@@ -689,8 +733,11 @@ function heroThink(h){
   }
   if(h.escort && me){
     var slot = h.escortIndex || 0;
-    var fx = me.x + (slot % 2 ? 85 : -85), fy = me.y + 105 + Math.floor(slot / 2) * 55;
-    if(Math.hypot(h.x - me.x, h.y - me.y) > 250){ gx = fx; gy = fy; }
+    var fx = me.x + (slot % 4 - 1.5) * 70, fy = me.y + 105 + Math.floor(slot / 4) * 55;
+    if(h.escortArriving){
+      if(Math.hypot(h.x - fx, h.y - fy) > 55){ gx = fx; gy = fy; }
+      else h.escortArriving = false;
+    }else if(Math.hypot(h.x - me.x, h.y - me.y) > 250){ gx = fx; gy = fy; }
   }
   h.tx = Math.max(60, Math.min(WW - 60, gx)); h.ty = Math.max(60, Math.min(WH - 60, gy));
   if(Math.random() < 0.2) h.strafe = -h.strafe;
@@ -911,7 +958,7 @@ function endMatch(win){
   burst(m.x, m.y, 90, '#ffc857', 340); burst(m.x, m.y, 60, win ? '#ff6b6b' : '#5de0e6', 260);
   beep(80, 0.8, 'sawtooth', 0.08);
   $('shipOv').classList.add('hidden');
-  ['pauseB', 'healB', 'upB', 'abB'].forEach(function(id){ $(id).style.display = 'none'; });
+  ['pauseB', 'healB', 'formationB', 'upB', 'abB'].forEach(function(id){ $(id).style.display = 'none'; });
 }
 
 function showResult(){
@@ -966,8 +1013,8 @@ function showShipSelect(){
 var ovMode = '';
 function hideOv(){ $('ov').classList.add('hidden'); ovMode = ''; }
 function goMenu(){
-  state = 'menu'; hideOv(); $('ovU').classList.add('hidden'); $('ovF').classList.add('hidden'); $('shipOv').classList.add('hidden');
-  ['pauseB', 'healB', 'upB', 'abB'].forEach(function(id){ $(id).style.display = 'none'; });
+  state = 'menu'; hideOv(); $('ovU').classList.add('hidden'); $('ovF').classList.add('hidden'); $('shipOv').classList.add('hidden'); $('ovCall').classList.add('hidden');
+  ['pauseB', 'healB', 'formationB', 'upB', 'abB'].forEach(function(id){ $(id).style.display = 'none'; });
   renderMenu(); $('menu').classList.remove('hidden');
 }
 $('ovB1').addEventListener('click', function(){
@@ -1014,6 +1061,21 @@ $('upB').addEventListener('click', function(){
   state = 'upg'; renderUpg(); $('ovU').classList.remove('hidden');
 });
 $('healB').addEventListener('click', function(){ healPlayer(); });
+$('formationB').addEventListener('click', function(){
+  if(state !== 'play') return;
+  state = 'formation';
+  $('shipOv').classList.add('hidden');
+  renderCallFormation();
+  $('ovCall').classList.remove('hidden');
+});
+$('callClose').addEventListener('click', function(){
+  $('ovCall').classList.add('hidden');
+  state = 'play';
+  if(!me.alive) $('shipOv').classList.remove('hidden');
+});
+$('ovCall').addEventListener('click', function(e){
+  if(e.target === $('ovCall')) $('callClose').click();
+});
 $('ovUClose').addEventListener('click', function(){ $('ovU').classList.add('hidden'); if(state === 'upg') state = 'play'; });
 
 $('abB').addEventListener('pointerdown', function(e){ e.preventDefault(); if(state === 'play') useAbility(me); });
