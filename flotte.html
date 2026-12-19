@@ -54,8 +54,8 @@
   .choice.on{border-color:var(--cyan);background:#1b2850;}
   .choice small{display:block;color:var(--dim);margin-top:3px;}
   .formationEditor{max-width:480px;}
-  #formationTypes{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0;}
-  #formationTypes .choice{margin:0;text-align:center;}
+  #formationTypes,#droneTypes{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0;}
+  #formationTypes .choice,#droneTypes .choice{margin:0;text-align:center;}
   #formationBoard{position:relative;width:min(78vw,400px);height:min(48vh,360px);min-height:230px;margin:12px auto;
     overflow:hidden;border:1.5px solid var(--line);border-radius:20px;touch-action:none;
     background:radial-gradient(circle at center,#1d2550 0,#111633 64%,#0b0e24 100%);}
@@ -66,8 +66,11 @@
     display:flex;align-items:center;justify-content:center;width:58px;height:58px;border:2px solid var(--cyan);
     border-radius:50%;background:#10233b;color:var(--cyan);font-weight:800;}
   .formationPiece{position:absolute;z-index:2;transform:translate(-50%,-50%);min-width:72px;padding:7px 9px;
-    border:1.5px solid;border-radius:12px;background:#14173a;font-weight:700;touch-action:none;user-select:none;}
+    border:1.5px solid;border-radius:12px;background:#14173a;font-weight:700;touch-action:none;user-select:none;text-align:center;}
   .formationPiece small{display:block;color:var(--dim);font-size:.68rem;font-weight:500;}
+  .formationRemove{position:absolute;top:-8px;right:-8px;width:22px;height:22px;border:0;border-radius:50%;
+    background:var(--red);color:#fff;font-weight:800;line-height:1;}
+  .droneNote{grid-column:1/-1;color:var(--dim);font-size:.8rem;margin:0;}
   .shipChoices{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0;}
   .shipChoices .choice{text-align:center;margin:0;}
 
@@ -128,8 +131,9 @@
 
 <div class="ov hidden" id="ovF"><div class="box formationEditor">
   <h2>Eigene Formation</h2>
-  <p>Wähle Schiffstypen und ziehe sie auf ihre festen Plätze um dich. Die Positionen bleiben relativ zu deinem Schiff.</p>
+  <p>Füge beliebig viele Schiffe hinzu und ziehe sie auf feste Plätze um dich. Verfügbare Drohnen kannst du im Kampf ebenfalls rufen.</p>
   <div id="formationTypes"></div>
+  <div id="droneTypes"></div>
   <div id="formationBoard">
     <div id="formationPlayer">DU</div>
     <div id="formationPieces"></div>
@@ -213,14 +217,37 @@ var FORMATION_PRESETS = [
 ];
 var HEAL_COST = 20, HEAL_FRACTION = 0.3;
 var escortIndexCounter = 0;
+var formationUnitCounter = 0;
 
 /* ============ Speicherstand ============ */
 var SAVEKEY = 'flotte_save_v1';
+function makeFormationUnit(kind, cid, heavy, position, id){
+  var unit = {id: id || 'formation-' + (++formationUnitCounter), kind: kind, x: position.x, y: position.y};
+  if(kind === 'ship') unit.cid = cid;
+  else unit.heavy = !!heavy;
+  return unit;
+}
+function normalizeFormationPosition(position, fallback){
+  if(!position || typeof position.x !== 'number' || !isFinite(position.x) ||
+     typeof position.y !== 'number' || !isFinite(position.y)) position = fallback;
+  return {x: Math.max(5, Math.min(95, position.x)), y: Math.max(5, Math.min(95, position.y))};
+}
+function defaultFormationPosition(index){
+  var angle = index * 2.399963229728653, radius = 18 + Math.floor(index / 8) * 10;
+  return {x: Math.max(5, Math.min(95, 50 + Math.cos(angle) * radius)),
+    y: Math.max(5, Math.min(95, 50 + Math.sin(angle) * radius))};
+}
+function cloneFormationUnit(unit){
+  return {id: unit.id, kind: unit.kind, cid: unit.cid, heavy: unit.heavy, x: unit.x, y: unit.y};
+}
 function defaultSave(){
   var up = {};
   CIDS.forEach(function(c){ up[c] = {d: 0, h: 0, s: 0}; });
-  return {v: 1, points: 0, up: up, sel: 'J', diff: 1, wins: 0, losses: 0, best: 0, formation: ['J', 'P'],
-    formationPositions: JSON.parse(JSON.stringify(DEFAULT_FORMATION_POSITIONS))};
+  return {v: 1, points: 0, up: up, sel: 'J', diff: 1, wins: 0, losses: 0, best: 0,
+    formation: [
+      makeFormationUnit('ship', 'J', false, DEFAULT_FORMATION_POSITIONS.J),
+      makeFormationUnit('ship', 'P', false, DEFAULT_FORMATION_POSITIONS.P)
+    ]};
 }
 function loadSave(){
   var s = defaultSave();
@@ -231,13 +258,19 @@ function loadSave(){
       if(typeof o.points === 'number') s.points = Math.max(0, Math.floor(o.points));
       if(o.sel && CLASSES[o.sel]) s.sel = o.sel;
       if(typeof o.diff === 'number' && o.diff >= 0 && o.diff < 3) s.diff = o.diff;
-      if(Array.isArray(o.formation)) s.formation = CIDS.filter(function(c){ return o.formation.indexOf(c) !== -1; });
-      if(o.formationPositions) CIDS.forEach(function(c){
-        var p = o.formationPositions[c];
-        if(p && typeof p.x === 'number' && isFinite(p.x) && typeof p.y === 'number' && isFinite(p.y)){
-          s.formationPositions[c] = {x: Math.max(5, Math.min(95, p.x)), y: Math.max(5, Math.min(95, p.y))};
-        }
-      });
+      if(Array.isArray(o.formation)){
+        s.formation = [];
+        o.formation.forEach(function(item, index){
+          if(typeof item === 'string' && CLASSES[item]){
+            var oldPos = o.formationPositions && o.formationPositions[item];
+            s.formation.push(makeFormationUnit('ship', item, false,
+              normalizeFormationPosition(oldPos, DEFAULT_FORMATION_POSITIONS[item])));
+          }else if(item && item.kind === 'ship' && CLASSES[item.cid]){
+            s.formation.push(makeFormationUnit('ship', item.cid, false,
+              normalizeFormationPosition(item, defaultFormationPosition(index))));
+          }
+        });
+      }
       s.wins = o.wins | 0; s.losses = o.losses | 0; s.best = o.best | 0;
       if(o.up) CIDS.forEach(function(c){
         if(o.up[c]) TRACKS.forEach(function(t){ s.up[c][t[0]] = Math.max(0, Math.min(5, o.up[c][t[0]] | 0)); });
@@ -316,49 +349,86 @@ function renderMenu(){
     cEl.appendChild(card);
   });
   $('statline').textContent = 'Siege ' + save.wins + ' · Niederlagen ' + save.losses + ' · Bester Rundenwert ' + save.best + ' Punkte';
-  $('formationSummary').textContent = 'Eskorte: ' + (save.formation.length ? save.formation.map(function(c){ return CLASSES[c].name; }).join(', ') : 'keine');
+  $('formationSummary').textContent = 'Eskorte: ' + formationSummary(save.formation);
 }
 
-var draftFormation = [], draftPositions = {}, formationEditorMode = 'hangar';
-function copyFormationPositions(source){
-  var positions = {};
-  CIDS.forEach(function(cid){
-    var p = source && source[cid] || DEFAULT_FORMATION_POSITIONS[cid];
-    positions[cid] = {x: p.x, y: p.y};
+var draftFormation = [], formationEditorMode = 'hangar';
+function formationSummary(units){
+  if(!units.length) return 'keine';
+  var counts = {};
+  units.forEach(function(unit){
+    var name = unit.kind === 'ship' ? CLASSES[unit.cid].name : (unit.heavy ? 'Schwere Drohne' : 'Drohne');
+    counts[name] = (counts[name] || 0) + 1;
   });
-  return positions;
+  return Object.keys(counts).map(function(name){ return name + ' ×' + counts[name]; }).join(', ');
+}
+function availableDrones(heavy){
+  if(!drones) return 0;
+  return drones.filter(function(d){ return d.team === 0 && !d.dead && d.heavy === heavy; }).length;
 }
 function renderFormation(){
-  var types = $('formationTypes'), pieces = $('formationPieces'), board = $('formationBoard');
-  types.innerHTML = ''; pieces.innerHTML = '';
+  var types = $('formationTypes'), droneTypes = $('droneTypes'), pieces = $('formationPieces'), board = $('formationBoard');
+  types.innerHTML = ''; droneTypes.innerHTML = ''; pieces.innerHTML = '';
   CIDS.forEach(function(cid){
     var typeButton = document.createElement('button');
-    typeButton.className = 'choice' + (draftFormation.indexOf(cid) !== -1 ? ' on' : '');
-    typeButton.innerHTML = '<b>' + CLASSES[cid].name + '</b><small>' +
-      (draftFormation.indexOf(cid) !== -1 ? 'Ausgewählt · antippen zum Entfernen' : 'Antippen zum Hinzufügen') + '</small>';
+    var count = draftFormation.filter(function(unit){ return unit.kind === 'ship' && unit.cid === cid; }).length;
+    typeButton.className = 'choice';
+    typeButton.innerHTML = '<b>+ ' + CLASSES[cid].name + '</b><small>' + count + ' ausgewählt</small>';
     typeButton.addEventListener('click', function(){
-      if(draftFormation.indexOf(cid) !== -1) draftFormation = draftFormation.filter(function(id){ return id !== cid; });
-      else draftFormation.push(cid);
+      draftFormation.push(makeFormationUnit('ship', cid, false, defaultFormationPosition(draftFormation.length)));
       renderFormation();
     });
     types.appendChild(typeButton);
   });
-  draftFormation.forEach(function(cid){
-    var position = draftPositions[cid] || DEFAULT_FORMATION_POSITIONS[cid];
-    var piece = document.createElement('button');
+  if(formationEditorMode === 'battle'){
+    [{heavy: false, name: 'Drohne'}, {heavy: true, name: 'Schwere Drohne'}].forEach(function(type){
+      var available = availableDrones(type.heavy);
+      var chosen = draftFormation.filter(function(unit){ return unit.kind === 'drone' && unit.heavy === type.heavy; }).length;
+      var button = document.createElement('button');
+      button.className = 'choice';
+      button.disabled = chosen >= available;
+      button.innerHTML = '<b>+ ' + type.name + '</b><small>' + chosen + ' ausgewählt · ' + available + ' verfügbar</small>';
+      button.addEventListener('click', function(){
+        if(chosen >= available) return;
+        draftFormation.push(makeFormationUnit('drone', null, type.heavy, defaultFormationPosition(draftFormation.length)));
+        renderFormation();
+      });
+      droneTypes.appendChild(button);
+    });
+  }else{
+    droneTypes.innerHTML = '<p class="droneNote">Kampfdrohnen kannst du während einer Runde zu deiner Formation rufen.</p>';
+  }
+  var unitCounts = {};
+  draftFormation.forEach(function(unit){
+    var key = unit.kind === 'ship' ? 'ship-' + unit.cid : 'drone-' + (unit.heavy ? 'heavy' : 'light');
+    unitCounts[key] = (unitCounts[key] || 0) + 1;
+    var name = unit.kind === 'ship' ? CLASSES[unit.cid].name : (unit.heavy ? 'Schwere Drohne' : 'Drohne');
+    var color = unit.kind === 'ship' ? CLASSES[unit.cid].color : (unit.heavy ? '#ffc857' : '#6fe7f2');
+    var piece = document.createElement('div');
     piece.className = 'formationPiece';
-    piece.style.left = position.x + '%'; piece.style.top = position.y + '%';
-    piece.style.borderColor = CLASSES[cid].color; piece.style.color = CLASSES[cid].color;
-    piece.innerHTML = CLASSES[cid].name + '<small>Ziehen</small>';
-    piece.setAttribute('aria-label', CLASSES[cid].name + ' verschieben');
+    piece.style.left = unit.x + '%'; piece.style.top = unit.y + '%';
+    piece.style.borderColor = color; piece.style.color = color;
+    piece.innerHTML = name + ' ' + unitCounts[key];
+    piece.setAttribute('aria-label', name + ' verschieben');
+    var remove = document.createElement('button');
+    remove.className = 'formationRemove'; remove.type = 'button'; remove.textContent = '×';
+    remove.setAttribute('aria-label', name + ' entfernen');
+    remove.addEventListener('pointerdown', function(e){ e.stopPropagation(); });
+    remove.addEventListener('click', function(e){
+      e.stopPropagation();
+      draftFormation = draftFormation.filter(function(item){ return item.id !== unit.id; });
+      renderFormation();
+    });
+    piece.appendChild(remove);
     piece.addEventListener('pointerdown', function(e){
+      if(e.target === remove) return;
       e.preventDefault(); e.stopPropagation();
       var rect = board.getBoundingClientRect();
       function move(ev){
         if(ev.pointerId !== e.pointerId) return;
         var x = Math.max(5, Math.min(95, (ev.clientX - rect.left) / rect.width * 100));
         var y = Math.max(5, Math.min(95, (ev.clientY - rect.top) / rect.height * 100));
-        draftPositions[cid] = {x: x, y: y};
+        unit.x = x; unit.y = y;
         piece.style.left = x + '%'; piece.style.top = y + '%';
       }
       function finish(ev){
@@ -380,8 +450,7 @@ function renderFormation(){
 }
 function openFormationEditor(mode){
   formationEditorMode = mode;
-  draftFormation = save.formation.slice();
-  draftPositions = copyFormationPositions(save.formationPositions);
+  draftFormation = save.formation.map(cloneFormationUnit);
   renderFormation();
   if(mode === 'battle') $('ovCall').classList.add('hidden');
   $('ovF').classList.remove('hidden');
@@ -393,7 +462,12 @@ function renderCallFormation(){
     var button = document.createElement('button');
     button.className = 'choice';
     button.innerHTML = '<b>' + fleet.name + '</b><small>' + fleet.info + '</small>';
-    button.addEventListener('click', function(){ summonFormation(fleet.ships, fleet.positions); });
+    button.addEventListener('click', function(){
+      var units = fleet.ships.map(function(cid, i){
+        return makeFormationUnit('ship', cid, false, fleet.positions[cid], 'preset-' + fleet.name + '-' + i);
+      });
+      summonFormation(units);
+    });
     choices.appendChild(button);
   });
   var custom = document.createElement('button');
@@ -402,29 +476,52 @@ function renderCallFormation(){
   custom.addEventListener('click', function(){ openFormationEditor('battle'); });
   choices.appendChild(custom);
 }
-function summonFormation(ships, positions){
+function summonFormation(units){
   if(state !== 'formation') return;
-  var selected = CIDS.filter(function(cid){ return ships.indexOf(cid) !== -1; });
-  if(!selected.length) return;
-  positions = positions || save.formationPositions;
-  selected.forEach(function(cid){
-    var position = positions[cid] || DEFAULT_FORMATION_POSITIONS[cid];
-    var existing = heroes.find(function(h){ return h.escort && h.alive && h.cid === cid; });
+  if(!units.length) return;
+  var shipIds = units.filter(function(unit){ return unit.kind === 'ship'; }).map(function(unit){ return unit.id; });
+  var droneIds = units.filter(function(unit){ return unit.kind === 'drone'; }).map(function(unit){ return unit.id; });
+  heroes.forEach(function(h){
+    if(h.escort && shipIds.indexOf(h.escortSlotId) === -1){ h.escort = false; h.escortSlotId = null; }
+  });
+  drones.forEach(function(d){
+    if(d.formationSlotId && droneIds.indexOf(d.formationSlotId) === -1){
+      d.formationSlotId = null; d.formationSlot = null;
+    }
+  });
+  var claimedDrones = [];
+  units.forEach(function(unit){
+    var offsetX = (unit.x - 50) * 5, offsetY = (unit.y - 50) * 5;
+    if(unit.kind === 'drone'){
+      var drone = drones.find(function(d){ return d.team === 0 && !d.dead && d.heavy === unit.heavy &&
+        d.formationSlotId === unit.id && claimedDrones.indexOf(d) === -1; }) ||
+        drones.find(function(d){ return d.team === 0 && !d.dead && d.heavy === unit.heavy &&
+          claimedDrones.indexOf(d) === -1; });
+      if(drone){
+        drone.formationSlotId = unit.id;
+        drone.formationSlot = {x: offsetX, y: offsetY};
+        claimedDrones.push(drone);
+      }
+      return;
+    }
+    if(unit.kind !== 'ship' || !CLASSES[unit.cid]) return;
+    var cid = unit.cid;
+    var existing = heroes.find(function(h){ return h.escort && h.alive && h.escortSlotId === unit.id; });
     if(existing){
-      existing.escortDx = (position.x - 50) * 5;
-      existing.escortDy = (position.y - 50) * 5;
+      existing.escortDx = offsetX;
+      existing.escortDy = offsetY;
       existing.escortArriving = true; existing.think = 0;
       return;
     }
     var escort = mkHero(0, cid, false, CLASSES[cid].name + ' · Eskorte', {d: 1, h: 1, s: 0});
-    escort.escortDx = (position.x - 50) * 5;
-    escort.escortDy = (position.y - 50) * 5;
+    escort.escortDx = offsetX;
+    escort.escortDy = offsetY;
     escort.x = Math.max(escort.r, Math.min(WW - escort.r, me.x + Math.cos(escortIndexCounter * 2.399963229728653) * 340));
     escort.y = Math.max(escort.r, Math.min(WH - escort.r, me.y + Math.sin(escortIndexCounter * 2.399963229728653) * 340));
     escortIndexCounter++;
     escort.tx = escort.x; escort.ty = escort.y;
     escort.vx = 0; escort.vy = 0; escort.think = 0;
-    escort.inv = 1.5; escort.escort = true; escort.escortArriving = true;
+    escort.inv = 1.5; escort.escort = true; escort.escortSlotId = unit.id; escort.escortArriving = true;
     heroes.push(escort);
   });
   $('ovCall').classList.add('hidden');
@@ -436,11 +533,11 @@ $('formationBtn').addEventListener('click', function(){
   openFormationEditor('hangar');
 });
 $('formationSave').addEventListener('click', function(){
-  save.formation = CIDS.filter(function(c){ return draftFormation.indexOf(c) !== -1; });
-  save.formationPositions = copyFormationPositions(draftPositions);
+  var battleUnits = draftFormation.map(cloneFormationUnit);
+  save.formation = battleUnits.filter(function(unit){ return unit.kind === 'ship'; });
   persist();
   $('ovF').classList.add('hidden');
-  if(formationEditorMode === 'battle') summonFormation(save.formation, save.formationPositions);
+  if(formationEditorMode === 'battle') summonFormation(battleUnits);
   else renderMenu();
 });
 $('formationClose').addEventListener('click', function(){
@@ -751,6 +848,12 @@ function updateDrone(d, dt){
   }else{
     d.ang = Math.atan2(foeM.y - d.y, foeM.x - d.x);
     if(d.fireT <= 0){ shoot(d, d.ang, 360, d.dmg, 0.9, {}); d.fireT = d.iv; }
+  }
+  if(d.team === 0 && d.formationSlot && me){
+    var fx = me.x + d.formationSlot.x, fy = me.y + d.formationSlot.y;
+    var dx = fx - d.x, dy = fy - d.y, distToSlot = Math.hypot(dx, dy);
+    if(distToSlot > 24){ gx = dx / distToSlot; gy = dy / distToSlot; }
+    else{ gx = 0; gy = 0; }
   }
   d.vx += (gx * spd - d.vx) * Math.min(1, dt * 3);
   d.vy += (gy * spd - d.vy) * Math.min(1, dt * 3);
