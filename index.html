@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Spielhalle">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0a0b1e">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Spielhalle</title>
+<style>
+  :root{
+    --bg:#0a0b1e;
+    --card:#151736;
+    --line:#2a2d5c;
+    --ink:#f4f1ff;
+    --dim:#9a9cc8;
+    --cyan:#5de0e6;
+    --pink:#ff4d8d;
+    --gold:#ffc857;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);
+    font-family:ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif;
+    -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}
+  body{
+    padding:calc(env(safe-area-inset-top,0px) + 28px) 18px calc(env(safe-area-inset-bottom,0px) + 28px);
+    background:
+      radial-gradient(1px 1px at 20% 12%,#fff8 50%,transparent 51%),
+      radial-gradient(1px 1px at 70% 8%,#fff6 50%,transparent 51%),
+      radial-gradient(1.5px 1.5px at 85% 30%,#fff9 50%,transparent 51%),
+      radial-gradient(1px 1px at 8% 45%,#fff6 50%,transparent 51%),
+      radial-gradient(1px 1px at 55% 60%,#fff5 50%,transparent 51%),
+      radial-gradient(1.5px 1.5px at 92% 78%,#fff8 50%,transparent 51%),
+      radial-gradient(1px 1px at 30% 90%,#fff6 50%,transparent 51%),
+      var(--bg);
+    background-attachment:fixed;
+  }
+  main{max-width:460px;margin:0 auto;}
+  h1{font-size:2.4rem;font-weight:800;letter-spacing:-.02em;margin:0;line-height:1.05;}
+  .sub{color:var(--dim);margin:.45rem 0 1.6rem;font-size:1rem;line-height:1.4;}
+
+  .game{
+    display:flex;align-items:center;gap:16px;
+    background:var(--card);border:1.5px solid var(--line);border-radius:20px;
+    padding:14px 16px;margin-bottom:12px;color:inherit;text-decoration:none;
+    transition:transform .12s ease,border-color .12s ease;
+  }
+  .game:active{transform:scale(.97);border-color:var(--cyan);}
+  .ico{flex:0 0 68px;height:68px;border-radius:16px;background:#0d0e28;display:flex;align-items:center;justify-content:center;border:1.5px solid var(--line);}
+  .ico svg{width:48px;height:48px;}
+  .txt{flex:1;min-width:0;}
+  .txt b{display:block;font-size:1.2rem;font-weight:750;}
+  .txt span{display:block;color:var(--dim);font-size:.88rem;margin-top:3px;line-height:1.35;}
+  .best{color:var(--gold)!important;font-weight:650;margin-top:6px!important;}
+  .play{flex:0 0 auto;color:var(--cyan);font-size:1.5rem;}
+
+  .game.soon{opacity:.45;pointer-events:none;border-style:dashed;}
+  .game.soon .play{color:var(--dim);font-size:.8rem;}
+
+  .status{margin-top:1.4rem;color:var(--dim);font-size:.85rem;text-align:center;min-height:1.2em;}
+  .status.ok{color:var(--cyan);}
+</style>
+</head>
+<body>
+<main>
+  <h1>Spielhalle</h1>
+  <p class="sub">Wähle ein Spiel. Alles läuft auch ohne Internet.</p>
+
+  <a class="game" href="shooter.html">
+    <div class="ico">
+      <svg viewBox="0 0 48 48"><path d="M24 4 L36 38 L24 31 L12 38 Z" fill="#5de0e6"/><path d="M24 14 L28 30 L24 28 L20 30 Z" fill="#0a0b1e" opacity=".35"/><circle cx="24" cy="42" r="3" fill="#ffc857"/></svg>
+    </div>
+    <div class="txt">
+      <b>Sternenjäger</b>
+      <span>Schieß dich durch Feinde und Kometen. Sammle Upgrades.</span>
+      <span class="best" id="best-shooter"></span>
+    </div>
+    <div class="play">›</div>
+  </a>
+
+  <a class="game" href="snake.html">
+    <div class="ico">
+      <svg viewBox="0 0 48 48"><path d="M8 38 H26 V22 H38 V10" fill="none" stroke="#7bed9f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="38" cy="10" r="2" fill="#0a0b1e"/><circle cx="10" cy="12" r="5" fill="#ff4d8d"/></svg>
+    </div>
+    <div class="txt">
+      <b>Snake</b>
+      <span>Wische in eine Richtung, friss Äpfel, werde länger.</span>
+      <span class="best" id="best-snake"></span>
+    </div>
+    <div class="play">›</div>
+  </a>
+
+  <div class="game soon">
+    <div class="ico">
+      <svg viewBox="0 0 48 48"><rect x="6" y="8" width="10" height="6" rx="2" fill="#ff4d8d"/><rect x="19" y="8" width="10" height="6" rx="2" fill="#ffc857"/><rect x="32" y="8" width="10" height="6" rx="2" fill="#5de0e6"/><circle cx="24" cy="30" r="3" fill="#f4f1ff"/><rect x="15" y="40" width="18" height="4" rx="2" fill="#f4f1ff"/></svg>
+    </div>
+    <div class="txt"><b>Breakout</b><span>Ball und Schläger, Blöcke zerstören.</span></div>
+    <div class="play">bald</div>
+  </div>
+
+  <div class="status" id="status"></div>
+</main>
+
+<script>
+  function best(key){
+    try{ return parseInt(localStorage.getItem(key))||0; }catch(e){ return 0; }
+  }
+  var bs = best('shooter_best'), bn = best('snake_best');
+  document.getElementById('best-shooter').textContent = bs ? 'Rekord: ' + bs : '';
+  document.getElementById('best-snake').textContent = bn ? 'Rekord: ' + bn : '';
+
+  // Offline-Funktion
+  var st = document.getElementById('status');
+  if('serviceWorker' in navigator){
+    navigator.serviceWorker.register('sw.js').then(function(){
+      return navigator.serviceWorker.ready;
+    }).then(function(){
+      st.textContent = 'Offline bereit';
+      st.className = 'status ok';
+    }).catch(function(){
+      st.textContent = 'Offline-Modus nicht verfügbar. Öffne die Seite über https.';
+    });
+  }
+</script>
+</body>
+</html>
