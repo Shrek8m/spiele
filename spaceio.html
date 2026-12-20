@@ -311,7 +311,7 @@ function playerDied(killer){
 /* ---------- Steuerung ---------- */
 cv.addEventListener('pointerdown', function(e){
   e.preventDefault();
-  if(state !== 'play' || stick) return;
+  if(state !== 'play') return;
   stick = {id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY};
   try{ cv.setPointerCapture(e.pointerId); }catch(err){}
 });
@@ -325,6 +325,17 @@ cv.addEventListener('pointermove', function(e){
 function endStick(e){ if(stick && e.pointerId === stick.id) stick = null; }
 cv.addEventListener('pointerup', endStick);
 cv.addEventListener('pointercancel', endStick);
+/* Sicherheitsnetz: iOS verschluckt manchmal das Loslassen (Systemgesten, Unterbrechungen).
+   Ohne diese Zeilen bleibt der Joystick sonst "hängen" und neue Berührungen werden ignoriert. */
+function clearStick(){ stick = null; }
+cv.addEventListener('lostpointercapture', endStick);
+window.addEventListener('pointerup', endStick);
+window.addEventListener('pointercancel', endStick);
+window.addEventListener('touchend', function(e){ if(e.touches.length === 0) clearStick(); });
+window.addEventListener('touchcancel', function(e){ if(e.touches.length === 0) clearStick(); });
+window.addEventListener('blur', clearStick);
+window.addEventListener('pagehide', clearStick);
+
 cv.addEventListener('touchmove', function(e){ e.preventDefault(); }, {passive:false});
 
 function doBoost(s){
@@ -1170,6 +1181,7 @@ var last = 0;
 function frame(now){
   var dt = Math.min(0.05, (now - last) / 1000 || 0);
   last = now;
+  if(state !== 'play' && stick) stick = null;
   if(state === 'play') update(dt);
   else if(state === 'dead'){
     for(var i = 0; i < parts.length; i++){ var p = parts[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; }
