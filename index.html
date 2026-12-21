@@ -120,11 +120,11 @@
 
   <a class="game" href="burg.html">
     <div class="ico">
-      <svg viewBox="0 0 48 48"><path d="M10 14 H16 V19 H21 V14 H27 V19 H32 V14 H38 V40 H10 Z" fill="#ffc857"/><path d="M20 40 V31 A4 4 0 0 1 28 31 V40 Z" fill="#0a0b1e"/><path d="M24 6 V14 M24 6 L31 9 L24 12" stroke="#ff4d8d" stroke-width="2.5" fill="#ff4d8d" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <svg viewBox="0 0 48 48"><rect x="8" y="22" width="32" height="20" fill="#9aa0b2"/><rect x="6" y="14" width="10" height="28" fill="#aab0c2"/><rect x="32" y="14" width="10" height="28" fill="#aab0c2"/><path d="M4 14 L11 5 L18 14 Z" fill="#d9473b"/><path d="M30 14 L37 5 L44 14 Z" fill="#d9473b"/><path d="M20 42 V32 a4 4 0 0 1 8 0 V42 Z" fill="#5b3a1e"/><rect x="8" y="19" width="32" height="3" fill="#7a7f90"/></svg>
     </div>
     <div class="txt">
-      <b>Burg</b>
-      <span>Verteidige deine Festung und baue deine Verteidigung aus.</span>
+      <b>Burgwacht</b>
+      <span>Verteidige deine Ritterburg: Türme bauen, ausbauen, Bosse besiegen.</span>
       <span class="best" id="best-burg"></span>
     </div>
     <div class="play">›</div>
@@ -145,7 +145,7 @@
   function best(key){
     try{ return parseInt(localStorage.getItem(key))||0; }catch(e){ return 0; }
   }
-  var bs = best('shooter_best'), bn = best('snake_best'), ba = best('arena_best'), bburg = best('burg_best'), bf = 0;
+  var bs = best('shooter_best'), bn = best('snake_best'), ba = best('arena_best'), bf = 0;
   try{
     var fleetSave = JSON.parse(localStorage.getItem('flotte_save_v1')) || {};
     bf = parseInt(fleetSave.best) || 0;
@@ -154,7 +154,8 @@
   document.getElementById('best-snake').textContent = bn ? 'Rekord: ' + bn : '';
   document.getElementById('best-arena').textContent = ba ? 'Rekord: ' + ba : '';
   document.getElementById('best-flotte').textContent = bf ? 'Rekord: ' + bf : '';
-  document.getElementById('best-burg').textContent = bburg ? 'Rekord: ' + bburg : '';
+  var bb = best('burg_best');
+  document.getElementById('best-burg').textContent = bb ? 'Rekord: Runde ' + bb : '';
 
   // Offline-Funktion
   var st = document.getElementById('status');
