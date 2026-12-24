@@ -2,6 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="UTF-8">
+<meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -251,11 +252,11 @@ var SHIP_COST = {J: 60, T: 110, P: 90, M: 80};
 var SHIP_CAP = 8;
 /* foes: gegnerische Helden · up: deren Upgrades · coin: Gegner-Einkommen pro Sekunde
    push: wie viele eigene Einheiten der Gegner am Mutterschiff braucht, bevor er angreift
-   hunt: 1 = gegnerische Helden greifen DICH bevorzugt an (Leicht und Mittel: nein) */
+   raid: 1 = gegnerische Helden stürmen direkt auf dein Mutterschiff (statt auf dich, deine Drohnen oder Schiffe) */
 var DIFFS = [
-  {name: 'Leicht', foes: 2, up: {d: 1, h: 1, s: 0}, coin: 0.9, push: 3, hunt: 0, mult: 1},
-  {name: 'Mittel', foes: 3, up: {d: 2, h: 2, s: 1}, coin: 1.5, push: 3, hunt: 0, mult: 1.3},
-  {name: 'Schwer', foes: 3, up: {d: 1, h: 2, s: 1}, coin: 1.25, push: 3, hunt: 1, mult: 1.6}
+  {name: 'Leicht', foes: 2, up: {d: 1, h: 1, s: 0}, coin: 0.9, push: 3, raid: 0, mult: 1},
+  {name: 'Mittel', foes: 3, up: {d: 2, h: 2, s: 1}, coin: 1.5, push: 3, raid: 0, mult: 1.3},
+  {name: 'Schwer', foes: 3, up: {d: 1, h: 2, s: 1}, coin: 1.25, push: 3, raid: 1, mult: 1.6}
 ];
 var DEFAULT_FORMATION_POSITIONS = {
   J: {x: 35, y: 66}, T: {x: 65, y: 66}, P: {x: 35, y: 80}, M: {x: 65, y: 80}
@@ -296,7 +297,7 @@ function defaultSave(){
   var up = {};
   CIDS.forEach(function(c){ up[c] = {d: 0, h: 0, s: 0}; });
   return {v: 1, points: 0, up: up, sel: 'J', diff: 1, wins: 0, losses: 0, best: 0,
-    opts: {eAb: true, eForm: false, aAb: true, aForm: true},
+    opts: {eAb: true, eForm: false, aAb: true, aFormAuto: false},
     formation: [
       makeFormationUnit('ship', 'J', false, DEFAULT_FORMATION_POSITIONS.J),
       makeFormationUnit('ship', 'P', false, DEFAULT_FORMATION_POSITIONS.P)
@@ -312,7 +313,7 @@ function loadSave(){
       if(o.sel && CLASSES[o.sel]) s.sel = o.sel;
       if(typeof o.diff === 'number' && o.diff >= 0 && o.diff < DIFFS.length) s.diff = o.diff;
       if(o.opts && typeof o.opts === 'object'){
-        ['eAb', 'eForm', 'aAb', 'aForm'].forEach(function(k){ if(typeof o.opts[k] === 'boolean') s.opts[k] = o.opts[k]; });
+        ['eAb', 'eForm', 'aAb', 'aFormAuto'].forEach(function(k){ if(typeof o.opts[k] === 'boolean') s.opts[k] = o.opts[k]; });
       }
       if(Array.isArray(o.formation)){
         s.formation = [];
@@ -376,7 +377,7 @@ function renderMenu(){
     dEl.appendChild(b);
   });
   var oEl = $('opts'); oEl.innerHTML = '';
-  [['Gegner', [['eAb', 'Spezialfähigkeiten'], ['eForm', 'Formationen']]], ['Eigene Bots', [['aAb', 'Spezialfähigkeiten'], ['aForm', 'Formationen']]]].forEach(function(g){
+  [['Gegner', [['eAb', 'Spezialfähigkeiten'], ['eForm', 'Formationen']]], ['Eigene Bots', [['aAb', 'Spezialfähigkeiten'], ['aFormAuto', 'Formationen (selbständig)']]]].forEach(function(g){
     var box = document.createElement('div'); box.className = 'optgrp';
     var h3 = document.createElement('h3'); h3.textContent = g[0]; box.appendChild(h3);
     g[1].forEach(function(o){
@@ -389,7 +390,7 @@ function renderMenu(){
     oEl.appendChild(box);
   });
   var oh = document.createElement('p'); oh.className = 'opthint';
-  oh.textContent = 'Spezialfähigkeiten: Boost, Schild, Salve, Reparatur. Formationen: Gegner fliegen im geordneten Verband, deine Bots folgen deinen Formations-Befehlen (Formation rufen, Schutzring).';
+  oh.textContent = 'Spezialfähigkeiten: Boost, Schild, Salve, Reparatur. Formationen: Gegner fliegen im geordneten Verband. Deine Bots bilden selbständig einen Verband, solange du nichts anderes befiehlst. „Formation rufen“, Schutzring und Angriffsplan gehen immer vor.';
   oEl.appendChild(oh);
   var cEl = $('cards'); cEl.innerHTML = '';
   CIDS.forEach(function(cid){
@@ -953,11 +954,6 @@ function startMatch(){
   hideOv(); $('ovU').classList.add('hidden'); $('ovF').classList.add('hidden'); $('shipOv').classList.add('hidden'); $('ovCall').classList.add('hidden');
   ['pauseB', 'healB', 'formationB', 'ringB', 'planB', 'upB', 'abB'].forEach(function(id){ $(id).style.display = 'block'; });
   $('abB').textContent = CLASSES[me.cid].ab;
-  var fOn = save.opts.aForm;
-  $('formationB').disabled = !fOn; $('formationB').style.opacity = fOn ? '' : '0.4';
-  $('formationB').textContent = fOn ? 'Formation rufen' : 'Formation: aus';
-  $('ringB').disabled = !fOn; $('ringB').style.opacity = fOn ? '' : '0.4';
-  if(!fOn) $('ringB').textContent = 'Schutzring: aus';
 }
 
 /* ============ Hilfsfunktionen Kampf ============ */
@@ -1241,10 +1237,13 @@ function updateDrone(d, dt){
   d.fireT -= dt;
 }
 
-/* Gegnerischer Verband: der stärkste Held führt, die anderen fliegen als Keil hinter ihm */
+/* Verband: der stärkste freie Held führt, die anderen fliegen als Keil hinter ihm.
+   Helden unter Befehl (Formation, Schutzring, Angriffsplan) und der Spieler selbst gehören nie dazu. */
+function formationFree(o){ return o.alive && !o.me && !o.escort && !o.attackPlan && !(protectionRing && o.team === 0); }
 function formationGoal(h){
+  if(!formationFree(h)) return null;
   var list = [], i;
-  for(i = 0; i < heroes.length; i++) if(heroes[i].team === h.team && heroes[i].alive) list.push(heroes[i]);
+  for(i = 0; i < heroes.length; i++) if(heroes[i].team === h.team && formationFree(heroes[i])) list.push(heroes[i]);
   if(list.length < 2) return null;
   var leader = list[0];
   for(i = 1; i < list.length; i++) if(list[i].max > leader.max || (list[i].max === leader.max && list[i].id < leader.id)) leader = list[i];
@@ -1266,7 +1265,6 @@ function heroThink(h){
   for(i = 0; i < heroes.length; i++){
     o = heroes[i]; if(o.team === h.team || !o.alive) continue;
     d = dst(o, h) - 60;
-    if(h.team === 1 && diffCfg.hunt && o.me) d -= 420;
     if(d < 460 && d < td){ td = d; tgt = o; }
   }
   for(i = 0; i < drones.length; i++){
@@ -1274,13 +1272,14 @@ function heroThink(h){
     d = dst(o, h);
     if(d < 400 && d < td){ td = d; tgt = o; }
   }
-  /* Schwer: Gegner-Helden nehmen dich bevorzugt ins Visier, sobald du in der Nähe bist */
-  if(h.team === 1 && diffCfg.hunt && me.alive && dst(me, h) < 900){ tgt = me; td = 0; }
+  /* Schwer: Gegner-Helden stürmen auf dein Mutterschiff und lassen sich von Einheiten kaum ablenken */
+  var raid = h.team === 1 && !!diffCfg.raid;
+  if(raid && dst(foe, h) - foe.r < 560){ tgt = foe; td = 0; }
   /* Mutterschiff nur angreifen, wenn genug eigene Einheiten dabei sind */
   var near = 0;
   for(i = 0; i < drones.length; i++) if(drones[i].team === h.team && dst(drones[i], foe) < 520) near++;
   for(i = 0; i < heroes.length; i++) if(heroes[i].team === h.team && heroes[i].alive && dst(heroes[i], foe) < 520) near++;
-  var push = near >= (h.team === 1 ? diffCfg.push : 3);
+  var push = raid || near >= (h.team === 1 ? diffCfg.push : 3);
   if(push){
     d = dst(foe, h) - foe.r;
     if(d < 430 && d < td){ td = d; tgt = foe; }
@@ -1291,7 +1290,7 @@ function heroThink(h){
   var gx, gy;
   var threat = nearestEnemyUnit(h.team, own.x, own.y, 560);
   if(h.hp < h.max * 0.3){ gx = own.x; gy = own.y + dir * -60; }
-  else if(threat && h.cid !== 'M'){ gx = threat.x; gy = threat.y; }
+  else if(!raid && threat && h.cid !== 'M'){ gx = threat.x; gy = threat.y; }
   else{
     var lead = null, ld = 1e9;
     for(i = 0; i < drones.length; i++){
@@ -1322,10 +1321,11 @@ function heroThink(h){
     var fd = dst(foe, h);
     if(fd > range * 0.7){ gx = foe.x; gy = foe.y; } else { gx = h.x + (Math.random() - 0.5) * 100; gy = h.y; }
   }
-  if(h.team === 1 && diffCfg.hunt && me.alive && !tgt && h.hp > h.max * 0.45 && dst(me, h) < 1500){
-    gx = me.x; gy = me.y;
+  if(raid && h.hp >= h.max * 0.3){
+    var fd2 = dst(foe, h);
+    if(fd2 > range * 0.7){ gx = foe.x; gy = foe.y; } else { gx = h.x + (Math.random() - 0.5) * 100; gy = h.y; }
   }
-  if(h.team === 1 && save.opts.eForm){
+  if(h.team === 1 ? save.opts.eForm : (save.opts.aFormAuto && !h.me)){
     var fm = formationGoal(h);
     if(fm && (!tgt || dst(tgt, h) > range * 0.7)){ gx = fm.x; gy = fm.y; }
   }
@@ -1685,7 +1685,7 @@ $('upB').addEventListener('click', function(){
 });
 $('healB').addEventListener('click', function(){ healPlayer(); });
 $('formationB').addEventListener('click', function(){
-  if(state !== 'play' || !save.opts.aForm) return;
+  if(state !== 'play') return;
   state = 'formation';
   $('shipOv').classList.add('hidden');
   renderCallFormation();
@@ -1704,7 +1704,7 @@ $('ovPlan').addEventListener('click', function(e){
   if(e.target === $('ovPlan')) closeAttackPlanner(false);
 });
 $('ringB').addEventListener('click', function(){
-  if(state === 'play' && save.opts.aForm) setProtectionRing(!protectionRing);
+  if(state === 'play') setProtectionRing(!protectionRing);
 });
 $('callClose').addEventListener('click', function(){
   $('ovCall').classList.add('hidden');
