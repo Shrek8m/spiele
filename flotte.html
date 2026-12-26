@@ -243,13 +243,29 @@ var HCOST = [60, 120, 200, 300, 450];
 var MUP = [
   {k: 'arm', name: 'Panzerung', info: '+700 Leben, repariert'},
   {k: 'gun', name: 'Geschütze', info: 'Mehr Schaden, schneller'},
-  {k: 'fac', name: 'Drohnenfabrik', info: 'Mehr und stärkere Drohnen'},
-  {k: 'prod', name: 'Produktion', info: 'Schnellere Drohnenwellen, mehr Schwere'},
+  {k: 'fac', name: 'Drohnenfabrik', info: 'Mehr, stärkere und schneller gebaute Drohnen. Ab Stufe 3 öfter schwere.'},
+  {k: 'fleet', name: 'Raumschiff-Werft', info: ''},
   {k: 'shd', name: 'Schildgenerator', info: '+500 Schild, lädt sich auf'}
 ];
 var MCOST = [30, 60, 100, 150, 220];
+/* Werft: baut von selbst Raumschiffe. Höhere Stufen: öfter, mehr auf einmal und mehr Klassen */
+var FLEET = [null,
+  {iv: 70, n: 1, pool: ['J', 'M']},
+  {iv: 60, n: 1, pool: ['J', 'M', 'P', 'T']},
+  {iv: 50, n: 2, pool: ['J', 'M', 'P', 'T']},
+  {iv: 42, n: 2, pool: ['J', 'M', 'P', 'T']},
+  {iv: 34, n: 3, pool: ['J', 'M', 'P', 'T']}
+];
+function fleetText(lv){
+  function d(L){
+    var F = FLEET[L];
+    return 'alle ' + F.iv + ' s ' + F.n + (F.n > 1 ? ' Schiffe' : ' Schiff') + (L === 1 ? ' (Falke oder Techniker)' : ' (Falke, Titan, Phönix, Techniker)');
+  }
+  if(lv === 0) return 'Stufe 1: ' + d(1);
+  if(lv >= 5) return 'Jetzt: ' + d(5);
+  return 'Jetzt: ' + d(lv) + '. Nächste Stufe: ' + d(lv + 1);
+}
 var SHIP_COST = {J: 60, T: 110, P: 90, M: 80};
-var SHIP_CAP = 8;
 /* foes: gegnerische Helden · up: deren Upgrades · coin: Gegner-Einkommen pro Sekunde
    push: wie viele eigene Einheiten der Gegner am Mutterschiff braucht, bevor er angreift
    raid: 1 = gegnerische Helden stürmen direkt auf dein Mutterschiff (statt auf dich, deine Drohnen oder Schiffe) */
@@ -905,7 +921,7 @@ function updateProtectionRing(){
 
 function mkMother(team){
   return {team: team, kind: 'm', x: MX, y: team === 0 ? MYB : MYT, r: 105, hp: 3500, max: 3500, shield: 0, shMax: 0, hurtT: 10,
-    lv: {arm: 0, gun: 0, fac: 0, shd: 0, prod: 0}, fireT: 0, spawnT: 4, wave: 0, coins: 25, rot: 0, upT: 8, alive: true};
+    lv: {arm: 0, gun: 0, fac: 0, shd: 0, fleet: 0}, fleetT: 70, fireT: 0, spawnT: 4, wave: 0, coins: 25, rot: 0, upT: 8, alive: true};
 }
 
 function mkHero(team, cid, isMe, name, u){
@@ -1096,6 +1112,7 @@ function buyUpg(m, k){
   if(lv >= 5 || m.coins < MCOST[lv]) return false;
   m.coins -= MCOST[lv]; m.lv[k]++;
   if(k === 'arm'){ m.max += 700; m.hp += 700; }
+  if(k === 'fleet' && m.lv.fleet === 1) m.fleetT = Math.min(m.fleetT, 12);
   if(k === 'shd'){ m.shMax += 500; m.shield += 500; }
   return true;
 }
@@ -1107,17 +1124,31 @@ function teamHeroCount(team){
 }
 function buyShipFor(team, cid, ups){
   var m = M[team], cost = SHIP_COST[cid];
-  if(!CLASSES[cid] || m.coins < cost || teamHeroCount(team) >= SHIP_CAP) return false;
+  if(!CLASSES[cid] || m.coins < cost) return false;
   m.coins -= cost;
+  addShip(team, cid, ups);
+  return true;
+}
+function addShip(team, cid, ups){
   var h = mkHero(team, cid, false, CLASSES[cid].name, ups);
   h.inv = 2.5;
   heroes.push(h);
   burst(h.x, h.y, 14, team === 0 ? '#5de0e6' : '#ff8a8a', 140);
-  return true;
+  return h;
+}
+function fleetSpawn(m){
+  var F = FLEET[m.lv.fleet];
+  if(!F) return;
+  var names = [];
+  for(var i = 0; i < F.n; i++){
+    var cid = F.pool[Math.floor(Math.random() * F.pool.length)];
+    addShip(m.team, cid, m.team === 0 ? save.up[cid] : diffCfg.up);
+    names.push(CLASSES[cid].name);
+  }
+  if(m.team === 0 && names.length){ banner('Werft: ' + names.join(', '), 2); beep(700, 0.1, 'triangle', 0.04); }
 }
 function enemyBuyShip(){
   var m = M[1];
-  if(teamHeroCount(1) >= diffCfg.foes + 2) return;
   var cid = CIDS[Math.floor(Math.random() * CIDS.length)];
   buyShipFor(1, cid, diffCfg.up);
 }
@@ -1134,19 +1165,19 @@ function healPlayer(){
 
 function spawnWave(m){
   m.wave++;
-  var n = 3 + Math.floor(m.lv.fac / 2), i;
+  var n = 3 + Math.floor((m.lv.fac + 1) / 2), i;
   var mine = 0;
   for(i = 0; i < drones.length; i++) if(drones[i].team === m.team) mine++;
-  if(mine > 38 + 4 * m.lv.prod) return;
+  if(mine > 38 + 4 * m.lv.fac) return;
   var dir = m.team === 0 ? -1 : 1, f = m.lv.fac;
   for(i = 0; i < n; i++){
     drones.push({kind: 'd', team: m.team, heavy: false, x: m.x + (i - (n - 1) / 2) * 34, y: m.y + dir * (m.r + 30),
-      vx: 0, vy: 0, hp: 45 * (1 + 0.1 * f), max: 45 * (1 + 0.1 * f), dmg: 5 * (1 + 0.08 * f), spd: 95, r: 9, range: 230, iv: 0.9,
+      vx: 0, vy: 0, hp: 45 * (1 + 0.12 * f), max: 45 * (1 + 0.12 * f), dmg: 5 * (1 + 0.1 * f), spd: 95, r: 9, range: 230, iv: 0.9,
       fireT: rnd(0, 0.9), meT: -99, ang: dir * 1.57});
   }
-  if(m.wave % (m.lv.prod >= 3 ? 2 : 3) === 0){
+  if(m.wave % (m.lv.fac >= 3 ? 2 : 3) === 0){
     drones.push({kind: 'd', team: m.team, heavy: true, x: m.x, y: m.y + dir * (m.r + 60), vx: 0, vy: 0,
-      hp: 260 * (1 + 0.1 * f), max: 260 * (1 + 0.1 * f), dmg: 11 * (1 + 0.08 * f), spd: 62, r: 18, range: 330, iv: 1.1,
+      hp: 260 * (1 + 0.12 * f), max: 260 * (1 + 0.12 * f), dmg: 11 * (1 + 0.1 * f), spd: 62, r: 18, range: 330, iv: 1.1,
       fireT: 0.5, meT: -99, ang: dir * 1.57});
   }
 }
@@ -1155,7 +1186,9 @@ function updateMother(m, dt){
   m.rot += dt * 0.25; m.hurtT += dt;
   if(m.shMax > 0 && m.hurtT > 6) m.shield = Math.min(m.shMax, m.shield + 18 * dt);
   m.spawnT -= dt;
-  if(m.spawnT <= 0){ spawnWave(m); m.spawnT = Math.max(4.5, 11 - 1.1 * m.lv.prod); }
+  if(m.spawnT <= 0){ spawnWave(m); m.spawnT = Math.max(4.5, 11 - 1.4 * m.lv.fac); }
+  m.fleetT -= dt;
+  if(m.lv.fleet > 0 && m.fleetT <= 0){ fleetSpawn(m); m.fleetT = FLEET[m.lv.fleet].iv; }
   /* Geschütze */
   m.fireT -= dt;
   if(m.fireT <= 0){
@@ -1480,7 +1513,9 @@ function update(dt){
     var h1 = heroes[i]; if(!h1.alive) continue;
     for(j = i + 1; j < heroes.length; j++){
       var h2 = heroes[j]; if(!h2.alive) continue;
-      var hx = h2.x - h1.x, hy = h2.y - h1.y, hd = Math.hypot(hx, hy), hm = h1.r + h2.r;
+      var hx = h2.x - h1.x, hy = h2.y - h1.y, hm = h1.r + h2.r;
+      if(hx > hm || hx < -hm || hy > hm || hy < -hm) continue;
+      var hd = Math.hypot(hx, hy);
       if(hd < hm && hd > 0.01){ var pp = (hm - hd) / 2; h1.x -= hx / hd * pp; h1.y -= hy / hd * pp; h2.x += hx / hd * pp; h2.y += hy / hd * pp; }
     }
   }
@@ -1649,7 +1684,7 @@ function renderUpg(){
   MUP.forEach(function(u){
     var lv = m.lv[u.k], row = document.createElement('div');
     row.className = 'urow';
-    row.innerHTML = '<div><b>' + u.name + '</b><small>' + u.info + '</small><div class="pips">' + pips(lv) + '</div></div>';
+    row.innerHTML = '<div><b>' + u.name + '</b><small>' + (u.k === 'fleet' ? fleetText(lv) : u.info) + '</small><div class="pips">' + pips(lv) + '</div></div>';
     var b = document.createElement('button');
     b.className = 'buy';
     if(lv >= 5){ b.textContent = 'Max'; b.disabled = true; }
@@ -1662,7 +1697,7 @@ function renderUpg(){
   });
   var head = document.createElement('div');
   head.className = 'usec';
-  head.textContent = 'Schiffe kaufen · ' + teamHeroCount(0) + '/' + SHIP_CAP;
+  head.textContent = 'Schiffe kaufen · ' + teamHeroCount(0) + ' Verbündete';
   list.appendChild(head);
   CIDS.forEach(function(cid){
     var C = CLASSES[cid], row = document.createElement('div');
@@ -1670,9 +1705,8 @@ function renderUpg(){
     row.innerHTML = '<div><b>' + C.name + '</b><small>' + C.ab + ' · nutzt deine Hangar-Upgrades</small></div>';
     var b = document.createElement('button');
     b.className = 'buy';
-    var full = teamHeroCount(0) >= SHIP_CAP;
-    b.textContent = full ? 'Voll' : SHIP_COST[cid] + ' ◎';
-    b.disabled = full || m.coins < SHIP_COST[cid];
+    b.textContent = SHIP_COST[cid] + ' ◎';
+    b.disabled = m.coins < SHIP_COST[cid];
     b.addEventListener('click', function(){
       if(buyShipFor(0, cid, save.up[cid])){ beep(700, 0.1, 'triangle', 0.05); banner('Neues Schiff: ' + C.name, 1.6); renderUpg(); }
     });
