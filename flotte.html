@@ -324,6 +324,7 @@ function defaultSave(){
   return {v: 1, points: 0, up: up, sel: 'J', diff: 1, wins: 0, losses: 0, best: 0,
     opts: {eAb: true, eForm: false, aAb: true, aFormAuto: false},
     meta: {coin: 0, armor: 0, loot: 0, cd: 0, fleet: 0},
+    rank: 0, owned: [], cos: {col: '', flame: '', ring: ''},
     formation: [
       makeFormationUnit('ship', 'J', false, DEFAULT_FORMATION_POSITIONS.J),
       makeFormationUnit('ship', 'P', false, DEFAULT_FORMATION_POSITIONS.P)
@@ -338,6 +339,9 @@ function loadSave(){
       if(typeof o.points === 'number') s.points = Math.max(0, Math.floor(o.points));
       if(o.sel && CLASSES[o.sel]) s.sel = o.sel;
       if(typeof o.diff === 'number' && o.diff >= 0 && o.diff < DIFFS.length) s.diff = o.diff;
+      s.rank = Math.max(0, o.rank | 0);
+      if(Array.isArray(o.owned)) s.owned = o.owned;
+      if(o.cos) ['col', 'flame', 'ring'].forEach(function(k){ if(typeof o.cos[k] === 'string') s.cos[k] = o.cos[k]; });
       if(o.meta && typeof o.meta === 'object'){
         META.forEach(function(m){ s.meta[m.k] = Math.max(0, Math.min(m.max, o.meta[m.k] | 0)); });
       }
@@ -365,6 +369,47 @@ function loadSave(){
   }catch(e){}
   return s;
 }
+/* ============ Kosmetik-Shop (nur Optik) und Gegner-Anpassung ============ */
+var SHOP = {
+  col: {name: 'Schiffsfarbe', items: [['', 'Standard', 0], ['#ffd43b', 'Gold', 800], ['#c77dff', 'Violett', 800], ['#7bffb0', 'Smaragd', 1200], ['#ffffff', 'Perlweiß', 2000], ['rainbow', 'Regenbogen', 6000]]},
+  flame: {name: 'Antrieb', items: [['', 'Standard', 0], ['#5db8ff', 'Blaufeuer', 500], ['#ff5db1', 'Pinkfeuer', 500], ['#7bff6a', 'Giftgrün', 900], ['rainbow', 'Regenbogen', 3500]]},
+  ring: {name: 'Mutterschiff-Ring', items: [['', 'Keiner', 0], ['#ffd43b', 'Goldring', 1500], ['#c77dff', 'Neonring', 2500], ['rainbow', 'Regenbogenring', 7000]]}
+};
+function cosColor(v){ return v === 'rainbow' ? 'hsl(' + Math.floor(Date.now() / 12 % 360) + ',90%,65%)' : v; }
+function rankName(n){ var R = ['Rekrut', 'Kadett', 'Kapitän', 'Kommodore', 'Admiral']; return n < R.length ? R[n] : 'Legende ' + (n - 4); }
+/* 0 = nichts ausgebaut, 1 = alles ausgebaut */
+function threat(){
+  var a = 0, b = 0, bm = 0;
+  CIDS.forEach(function(c){ a += save.up[c].d + save.up[c].h + save.up[c].s; });
+  META.forEach(function(m){ b += save.meta[m.k]; bm += m.max; });
+  return 0.5 * a / (CIDS.length * 15) + 0.5 * b / bm;
+}
+function renderShop(box){
+  var card = document.createElement('div'); card.className = 'card';
+  card.innerHTML = '<div class="ch"><b>Kosmetik-Shop</b><span>nur Optik</span></div>';
+  function row(label, text, off, fn){
+    var r = document.createElement('div'); r.className = 'trow';
+    r.innerHTML = '<span>' + label + '</span>';
+    var b = document.createElement('button'); b.className = 'buy'; b.textContent = text; b.disabled = off;
+    b.addEventListener('click', function(){ fn(); persist(); renderMenu(); });
+    r.appendChild(b); card.appendChild(r);
+  }
+  var cost = 500 + 250 * save.rank;
+  row('<b>Rang: ' + rankName(save.rank) + '</b><br><small style="color:var(--dim)">Nächster: ' + rankName(save.rank + 1) + ', ohne Limit</small>', '+ ' + cost, save.points < cost, function(){ save.points -= cost; save.rank++; });
+  Object.keys(SHOP).forEach(function(k){
+    var h = document.createElement('p'); h.textContent = SHOP[k].name; card.appendChild(h);
+    SHOP[k].items.forEach(function(it){
+      var id = k + ':' + it[0], has = !it[2] || save.owned.indexOf(id) >= 0, on = save.cos[k] === it[0];
+      var dot = it[0] ? '<span style="color:' + (it[0] === 'rainbow' ? '#ff5db1' : it[0]) + '">● </span>' : '';
+      row(dot + it[1], on ? 'Aktiv' : (has ? 'Wählen' : '+ ' + it[2]), on || (!has && save.points < it[2]), function(){
+        if(!has){ save.points -= it[2]; save.owned.push(id); }
+        save.cos[k] = it[0];
+      });
+    });
+  });
+  box.appendChild(card);
+}
+
 function persist(){ try{ localStorage.setItem(SAVEKEY, JSON.stringify(save)); }catch(e){} }
 var save = loadSave();
 
@@ -471,7 +516,11 @@ function renderMenu(){
     card.addEventListener('click', function(){ save.sel = cid; persist(); renderMenu(); });
     cEl.appendChild(card);
   });
-  $('statline').textContent = 'Siege ' + save.wins + ' · Niederlagen ' + save.losses + ' · Bester Rundenwert ' + save.best + ' Punkte';
+  renderShop(mEl);
+  var tn = document.createElement('p'); tn.className = 'opthint';
+  tn.textContent = 'Gegnerstärke durch deinen Ausbau: +' + Math.round(threat() * 60) + ' %. Dafür gibt es ' + Math.round(threat() * 60) + ' % mehr Punkte.';
+  mEl.appendChild(tn);
+  $('statline').textContent = rankName(save.rank) + ' · Siege ' + save.wins + ' · Niederlagen ' + save.losses + ' · Bester Rundenwert ' + save.best + ' Punkte';
   $('formationSummary').textContent = 'Eskorte: ' + formationSummary(save.formation);
 }
 
@@ -1000,6 +1049,7 @@ function mkMother(team){
 function mkHero(team, cid, isMe, name, u){
   var C = CLASSES[cid], st = classStats(cid, u);
   var m = M[team];
+  if(team === 1){ st.hp *= diffCfg.boost; st.dmg *= diffCfg.boost; }
   return {id: uidC++, kind: 'h', team: team, cid: cid, me: isMe, bot: !isMe, name: name, alive: true,
     x: m.x + rnd(-120, 120), y: m.y + (team === 0 ? -150 : 150), vx: 0, vy: 0, ix: 0, iy: 0, ang: team === 0 ? -1.57 : 1.57,
     hp: st.hp, max: st.hp, dmg: st.dmg, spd: st.spd, r: C.r, fireT: rnd(0, 0.4), abCd: 4, boostT: 0, shieldT: 0, inv: 2,
@@ -1016,7 +1066,9 @@ function addAst(){
 
 function startMatch(){
   initAudio();
-  diffCfg = DIFFS[save.diff];
+  diffCfg = Object.assign({}, DIFFS[save.diff]);
+  diffCfg.boost = 1 + 0.6 * threat();
+  diffCfg.mult = Math.round(diffCfg.mult * diffCfg.boost * 100) / 100;
   uidC = 1;
   M = [mkMother(0), mkMother(1)];
   heroes = []; drones = []; bullets = []; coins = []; asts = []; parts = []; texts = [];
@@ -1036,6 +1088,7 @@ function startMatch(){
     heroes.push(mkHero(1, ec, false, CLASSES[ec].name, diffCfg.up));
   }
   var mt = save.meta;
+  M[1].max = Math.round(M[1].max * (1 + 1.2 * (diffCfg.boost - 1))); M[1].hp = M[1].max;
   M[0].coins += 40 * mt.coin; M[0].max += 350 * mt.armor; M[0].hp = M[0].max;
   for(i = 0; i < mt.fleet; i++){ var rc = CIDS[Math.floor(Math.random() * CIDS.length)]; addShip(0, rc, save.up[rc]); }
   for(i = 0; i < 14; i++) addAst();
@@ -1277,7 +1330,7 @@ function updateMother(m, dt){
   }
   /* Gegner-KI kauft Upgrades und erhält Coins */
   if(m.team === 1){
-    m.coins += diffCfg.coin * dt;
+    m.coins += diffCfg.coin * (m.team === 1 ? diffCfg.boost : 1) * dt;
     m.upT -= dt;
     if(m.upT <= 0){
       m.upT = 3;
@@ -1865,6 +1918,7 @@ cv.addEventListener('touchmove', function(e){ e.preventDefault(); }, {passive: f
 
 /* ============ Zeichnen ============ */
 function drawMother(m){
+  drawRing(m);
   var col = m.team === 0 ? '#4dd0e1' : '#ff6b6b';
   ctx.save(); ctx.translate(m.x, m.y);
   var g = ctx.createRadialGradient(0, 0, m.r * 0.5, 0, 0, m.r * 2);
@@ -1901,9 +1955,14 @@ function drawMother(m){
   ctx.fillText(m.team === 0 ? 'Dein Mutterschiff' : 'Gegnerisches Mutterschiff', m.x, by + (m.team === 0 ? 28 : -10));
 }
 
+function drawRing(m){
+  if(m.team !== 0 || !save.cos.ring) return;
+  ctx.save(); ctx.strokeStyle = cosColor(save.cos.ring); ctx.lineWidth = 6; ctx.setLineDash([28, 14]);
+  ctx.beginPath(); ctx.arc(m.x, m.y, m.r + 18, 0, 6.283); ctx.stroke(); ctx.restore();
+}
 function drawHero(h){
   var C = CLASSES[h.cid], k = h.r / 14;
-  var col = h.team === 0 ? C.color : '#ff7a6b';
+  var col = h.team === 0 ? cosColor(save.cos.col) || C.color : '#ff7a6b';
   ctx.save(); ctx.translate(h.x, h.y);
   if(h.gunT > 0){
     ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
@@ -1912,7 +1971,7 @@ function drawHero(h){
   ctx.rotate(h.ang + Math.PI / 2); ctx.scale(k, k);
   if(Math.hypot(h.vx, h.vy) > 40 || h.boostT > 0){
     var fl = (h.boostT > 0 ? 18 : 6) + Math.random() * 6;
-    ctx.fillStyle = h.boostT > 0 ? '#ffc857' : 'rgba(255,200,87,.8)';
+    ctx.fillStyle = (h.team === 0 && cosColor(save.cos.flame)) || (h.boostT > 0 ? '#ffc857' : 'rgba(255,200,87,.8)');
     ctx.beginPath(); ctx.moveTo(-4, 9); ctx.lineTo(0, 9 + fl); ctx.lineTo(4, 9); ctx.closePath(); ctx.fill();
   }
   ctx.fillStyle = h.hurtT < 0.08 ? '#ffffff' : col;
