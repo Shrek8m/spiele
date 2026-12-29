@@ -1,6 +1,6 @@
 // Spielhalle – Service Worker (Offline-Cache)
 // Bei Änderungen an Dateien die Versionsnummer erhöhen, z. B. v2.
-const CACHE = 'spielhalle-v21';
+const CACHE = 'spielhalle-v22';
 const FILES = [
   './',
   './index.html',
@@ -29,21 +29,38 @@ self.addEventListener('activate', e => {
   );
 });
 
-// Erst aus dem Cache (schnell, offline), im Hintergrund aktualisieren.
+// HTML-Seiten bei Navigation zuerst vom Server holen, damit Updates sofort
+// sichtbar werden. Wenn das Gerät offline ist, dient der Cache als Rückfall.
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
+
+  if (e.request.mode === 'navigate') {
+    e.respondWith(
+      fetch(e.request, { cache: 'no-cache' })
+        .then(response => {
+          if (response && response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE).then(cache => cache.put(e.request, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match(e.request).then(cached => cached || caches.match('./index.html')))
+    );
+    return;
+  }
+
   e.respondWith(
     caches.match(e.request, { ignoreSearch: true }).then(cached => {
-      const net = fetch(e.request, { cache: 'no-cache' })
-        .then(r => {
-          if (r && r.ok && new URL(e.request.url).origin === location.origin) {
-            const copy = r.clone();
-            caches.open(CACHE).then(c => c.put(e.request, copy));
+      const network = fetch(e.request, { cache: 'no-cache' })
+        .then(response => {
+          if (response && response.ok && new URL(e.request.url).origin === location.origin) {
+            const copy = response.clone();
+            caches.open(CACHE).then(cache => cache.put(e.request, copy));
           }
-          return r;
+          return response;
         })
         .catch(() => cached);
-      return cached || net;
+      return cached || network;
     })
   );
 });

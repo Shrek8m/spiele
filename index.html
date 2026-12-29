@@ -42,7 +42,11 @@
   }
   main{max-width:460px;margin:0 auto;}
   h1{font-size:2.4rem;font-weight:800;letter-spacing:-.02em;margin:0;line-height:1.05;}
-  .sub{color:var(--dim);margin:.45rem 0 1.6rem;font-size:1rem;line-height:1.4;}
+  .sub{color:var(--dim);margin:.45rem 0 1rem;font-size:1rem;line-height:1.4;}
+  .top-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:1.35rem;}
+  .update-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:42px;padding:0 14px;border:1px solid var(--line);border-radius:13px;background:#151736;color:var(--cyan);font:inherit;font-size:.9rem;font-weight:700;cursor:pointer;white-space:nowrap;}
+  .update-btn:active{transform:scale(.97);}
+  .update-btn:disabled{opacity:.65;cursor:default;}
 
   .game{
     display:flex;align-items:center;gap:16px;
@@ -69,7 +73,12 @@
 <body>
 <main>
   <h1>Spielhalle</h1>
-  <p class="sub">Wähle ein Spiel. Alles läuft auch ohne Internet.</p>
+  <div class="top-actions">
+    <p class="sub">Wähle ein Spiel. Alles läuft auch ohne Internet.</p>
+    <button class="update-btn" id="update-btn" type="button" onclick="updateSpielhalle()">
+      <span aria-hidden="true">↻</span> Neu laden
+    </button>
+  </div>
 
   <a class="game" href="shooter.html">
     <div class="ico">
@@ -169,6 +178,37 @@
     }).catch(function(){
       st.textContent = 'Offline-Modus nicht verfügbar. Öffne die Seite über https.';
     });
+  }
+
+  // Sucht beim Tippen gezielt nach einer neuen Version und lädt sie.
+  async function updateSpielhalle(){
+    var button = document.getElementById('update-btn');
+    var original = button.innerHTML;
+    button.disabled = true;
+    button.innerHTML = '<span aria-hidden="true">↻</span> Suche Updates…';
+    st.textContent = 'Suche nach einer neuen Version…';
+    st.className = 'status';
+
+    try{
+      if(!navigator.onLine) throw new Error('offline');
+
+      if('serviceWorker' in navigator){
+        var registration = await navigator.serviceWorker.getRegistration();
+        if(registration) await registration.update();
+      }
+
+      // Cache-Buster verhindert, dass ein alter HTTP-Cache-Eintrag genutzt wird.
+      var target = new URL('./index.html', window.location.href);
+      target.searchParams.set('refresh', Date.now().toString());
+      window.location.replace(target.href);
+    }catch(error){
+      st.textContent = (!navigator.onLine || error.message === 'offline')
+        ? 'Keine Internetverbindung – die gespeicherte Version bleibt verfügbar.'
+        : 'Update-Suche fehlgeschlagen. Bitte später erneut versuchen.';
+      st.className = 'status';
+      button.disabled = false;
+      button.innerHTML = original;
+    }
   }
 </script>
 </body>
