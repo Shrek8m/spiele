@@ -158,6 +158,7 @@
   <div id="cards"></div>
   <button class="big alt" id="formationBtn">Formation wählen</button>
   <div class="formationSummary" id="formationSummary"></div>
+  <div id="meta"></div>
   <div id="opts"></div>
   <button class="big" id="startBtn">Kampf starten</button>
   <div class="statline" id="statline"></div>
@@ -269,6 +270,14 @@ var SHIP_COST = {J: 60, T: 110, P: 90, M: 80};
 /* foes: gegnerische Helden · up: deren Upgrades · coin: Gegner-Einkommen pro Sekunde
    push: wie viele eigene Einheiten der Gegner am Mutterschiff braucht, bevor er angreift
    raid: 1 = gegnerische Helden stürmen direkt auf dein Mutterschiff (statt auf dich, deine Drohnen oder Schiffe) */
+/* Kommandozentrale: dauerhafte Verbesserungen für Punkte, die nach dem Voll-Ausbau der Schiffe übrig sind */
+var META = [
+  {k: 'coin', name: 'Startkapital', info: '+40 Coins zu Rundenbeginn', max: 10, cost: function(l){ return 100 + 60 * l; }},
+  {k: 'armor', name: 'Burgpanzer', info: 'Mutterschiff startet mit +350 Leben', max: 10, cost: function(l){ return 120 + 70 * l; }},
+  {k: 'loot', name: 'Beutegier', info: '+6 % Coins von besiegten Gegnern', max: 10, cost: function(l){ return 140 + 80 * l; }},
+  {k: 'cd', name: 'Bereitschaft', info: 'Spezialfähigkeiten laden 4 % schneller', max: 10, cost: function(l){ return 130 + 75 * l; }},
+  {k: 'fleet', name: 'Reserveflotte', info: '+1 Raumschiff zu Rundenbeginn', max: 5, cost: function(l){ return 250 + 200 * l; }}
+];
 var DIFFS = [
   {name: 'Leicht', foes: 2, up: {d: 1, h: 1, s: 0}, coin: 0.9, push: 3, raid: 0, mult: 1},
   {name: 'Mittel', foes: 3, up: {d: 2, h: 2, s: 1}, coin: 1.5, push: 3, raid: 0, mult: 1.3},
@@ -314,6 +323,7 @@ function defaultSave(){
   CIDS.forEach(function(c){ up[c] = {d: 0, h: 0, s: 0}; });
   return {v: 1, points: 0, up: up, sel: 'J', diff: 1, wins: 0, losses: 0, best: 0,
     opts: {eAb: true, eForm: false, aAb: true, aFormAuto: false},
+    meta: {coin: 0, armor: 0, loot: 0, cd: 0, fleet: 0},
     formation: [
       makeFormationUnit('ship', 'J', false, DEFAULT_FORMATION_POSITIONS.J),
       makeFormationUnit('ship', 'P', false, DEFAULT_FORMATION_POSITIONS.P)
@@ -328,6 +338,9 @@ function loadSave(){
       if(typeof o.points === 'number') s.points = Math.max(0, Math.floor(o.points));
       if(o.sel && CLASSES[o.sel]) s.sel = o.sel;
       if(typeof o.diff === 'number' && o.diff >= 0 && o.diff < DIFFS.length) s.diff = o.diff;
+      if(o.meta && typeof o.meta === 'object'){
+        META.forEach(function(m){ s.meta[m.k] = Math.max(0, Math.min(m.max, o.meta[m.k] | 0)); });
+      }
       if(o.opts && typeof o.opts === 'object'){
         ['eAb', 'eForm', 'aAb', 'aFormAuto'].forEach(function(k){ if(typeof o.opts[k] === 'boolean') s.opts[k] = o.opts[k]; });
       }
@@ -392,6 +405,27 @@ function renderMenu(){
     b.addEventListener('click', function(){ save.diff = i; persist(); renderMenu(); });
     dEl.appendChild(b);
   });
+  var mEl = $('meta'); mEl.innerHTML = '';
+  var allMax = CIDS.every(function(c){ return TRACKS.every(function(t){ return save.up[c][t[0]] >= 5; }); });
+  var mbox = document.createElement('div'); mbox.className = 'card';
+  mbox.innerHTML = '<div class="ch"><b>Kommandozentrale</b><span>dauerhaft</span></div><p>' +
+    (allMax ? 'Alle Schiffe sind voll ausgebaut. Neue Punkte fließen jetzt hierher.' : 'Verbesserungen für jede Runde. Ein gutes Ziel für Punkte, die nach den Schiff-Upgrades übrig sind.') + '</p>';
+  META.forEach(function(m){
+    var lv = save.meta[m.k], row = document.createElement('div'); row.className = 'trow';
+    row.innerHTML = '<span><b>' + m.name + '</b> <span class="pips">' + lv + '/' + m.max + '</span><br><small style="color:var(--dim)">' + m.info + '</small></span>';
+    var b = document.createElement('button'); b.className = 'buy';
+    if(lv >= m.max){ b.textContent = 'Max'; b.disabled = true; }
+    else{
+      var cost = m.cost(lv);
+      b.textContent = '+ ' + cost; b.disabled = save.points < cost;
+      b.addEventListener('click', function(ev){
+        ev.stopPropagation();
+        if(save.points >= cost && save.meta[m.k] < m.max){ save.points -= cost; save.meta[m.k]++; persist(); renderMenu(); }
+      });
+    }
+    row.appendChild(b); mbox.appendChild(row);
+  });
+  mEl.appendChild(mbox);
   var oEl = $('opts'); oEl.innerHTML = '';
   [['Gegner', [['eAb', 'Spezialfähigkeiten'], ['eForm', 'Formationen']]], ['Eigene Bots', [['aAb', 'Spezialfähigkeiten'], ['aFormAuto', 'Formationen (selbständig)']]]].forEach(function(g){
     var box = document.createElement('div'); box.className = 'optgrp';
@@ -884,38 +918,77 @@ function resize(){
   insL = parseFloat(cs.paddingLeft) || 0; insR = parseFloat(cs.paddingRight) || 0;
 }
 window.addEventListener('resize', resize);
+var ringLayouts = 0, ringFocus = 0;
+function clearRing(){
+  (heroes || []).concat(drones || []).forEach(function(u){ u.ringA = undefined; u.ringR = undefined; });
+}
 function setProtectionRing(active){
   protectionRing = !!active;
+  clearRing();   /* beim Ein- und Ausschalten wird frisch aufgestellt */
   var button = $('ringB');
   button.textContent = 'Schutzring: ' + (protectionRing ? 'AN' : 'AUS');
   button.className = 'gbtn' + (protectionRing ? ' on' : '');
   button.setAttribute('aria-pressed', protectionRing ? 'true' : 'false');
 }
+/* Aufstellung nach Rolle: Titan vorne, Falken seitlich, Phönix weiter hinten seitlich, Techniker geschützt hinten,
+   schwere Drohnen vorne außen, leichte Drohnen im Außenring. */
+function ringLayout(units, focusAngle){
+  var by = {T: [], J: [], P: [], M: []}, heavy = [], light = [];
+  units.forEach(function(u){
+    if(u.kind === 'h') by[u.cid].push(u); else (u.heavy ? heavy : light).push(u);
+  });
+  function place(list, center, spread, radius){
+    var n = list.length;
+    list.forEach(function(u, i){
+      var off = n > 1 ? (i / (n - 1) - 0.5) * spread : 0;
+      u.ringA = focusAngle + center + off;
+      u.ringR = radius + (i % 3) * 18;
+    });
+  }
+  function halves(list){
+    var l = [], r = [];
+    list.forEach(function(u, i){ (i % 2 ? r : l).push(u); });
+    return [l, r];
+  }
+  function sp(list, step, cap){ return Math.min(cap, step * Math.max(0, list.length - 1)); }
+  place(by.T, 0, sp(by.T, 0.42, 1.1), 120);
+  var f = halves(by.J); place(f[0], 1.0, sp(f[0], 0.35, 0.9), 125); place(f[1], -1.0, sp(f[1], 0.35, 0.9), 125);
+  var p = halves(by.P); place(p[0], 1.9, sp(p[0], 0.35, 0.9), 135); place(p[1], -1.9, sp(p[1], 0.35, 0.9), 135);
+  place(by.M, Math.PI, sp(by.M, 0.42, 1.2), 100);
+  place(heavy, 0, sp(heavy, 0.5, 1.6), 185);
+  place(light, 0, sp(light, 0.33, 4.8), 190);
+  ringFocus = focusAngle;
+  ringLayouts++;
+}
+/* Neu aufgestellt wird nur, wenn neue Einheiten beim Spieler angekommen sind. Bis dahin bleiben alle Plätze fest. */
 function updateProtectionRing(){
   if(!protectionRing || !me) return;
   var units = heroes.filter(function(h){ return h.team === 0 && h.alive && !h.me; })
     .concat(drones.filter(function(d){ return d.team === 0 && !d.dead; }));
-  var focus = M[1], focusDist = dst(me, focus), candidate, candidateDist, i;
-  for(i = 0; i < heroes.length; i++){
-    candidate = heroes[i];
-    if(candidate.team === 0 || !candidate.alive) continue;
-    candidateDist = dst(me, candidate);
-    if(candidateDist < focusDist){ focus = candidate; focusDist = candidateDist; }
+  var pending = units.filter(function(u){ return u.ringA === undefined; });
+  if(pending.length){
+    var assigned = units.length - pending.length;
+    var arrived = pending.some(function(u){ return dst(u, me) < 300; });
+    if(assigned === 0 || arrived){
+      var focus = M[1], focusDist = dst(me, focus), candidate, candidateDist, i;
+      for(i = 0; i < heroes.length; i++){
+        candidate = heroes[i];
+        if(candidate.team === 0 || !candidate.alive) continue;
+        candidateDist = dst(me, candidate);
+        if(candidateDist < focusDist){ focus = candidate; focusDist = candidateDist; }
+      }
+      for(i = 0; i < drones.length; i++){
+        candidate = drones[i];
+        if(candidate.team === 0 || candidate.dead) continue;
+        candidateDist = dst(me, candidate);
+        if(candidateDist < focusDist){ focus = candidate; focusDist = candidateDist; }
+      }
+      ringLayout(units, Math.atan2(focus.y - me.y, focus.x - me.x));
+    }
   }
-  for(i = 0; i < drones.length; i++){
-    candidate = drones[i];
-    if(candidate.team === 0 || candidate.dead) continue;
-    candidateDist = dst(me, candidate);
-    if(candidateDist < focusDist){ focus = candidate; focusDist = candidateDist; }
-  }
-  var focusAngle = Math.atan2(focus.y - me.y, focus.x - me.x);
-  var arc = Math.PI * 2 / 3;
-  var radius = 130;
-  units.forEach(function(unit, i){
-    var offset = units.length > 1 ? (i / (units.length - 1) - 0.5) * arc : 0;
-    var angle = focusAngle + offset;
-    unit.guardX = me.x + Math.cos(angle) * radius;
-    unit.guardY = me.y + Math.sin(angle) * radius;
+  units.forEach(function(u){
+    if(u.ringA === undefined){ u.guardX = me.x; u.guardY = me.y; }   /* Neue fliegen erst zum Spieler */
+    else{ u.guardX = me.x + Math.cos(u.ringA) * u.ringR; u.guardY = me.y + Math.sin(u.ringA) * u.ringR; }
   });
 }
 
@@ -962,6 +1035,9 @@ function startMatch(){
     var ec = i === 0 ? firstEnemyClass : CIDS[Math.floor(Math.random() * CIDS.length)];
     heroes.push(mkHero(1, ec, false, CLASSES[ec].name, diffCfg.up));
   }
+  var mt = save.meta;
+  M[0].coins += 40 * mt.coin; M[0].max += 350 * mt.armor; M[0].hp = M[0].max;
+  for(i = 0; i < mt.fleet; i++){ var rc = CIDS[Math.floor(Math.random() * CIDS.length)]; addShip(0, rc, save.up[rc]); }
   for(i = 0; i < 14; i++) addAst();
   cam.x = me.x; cam.y = me.y;
   state = 'play';
@@ -1029,7 +1105,7 @@ function useAbility(h){
     if(dst(mm, h) < 260 + mm.r) mm.hp = Math.min(mm.max, mm.hp + mm.max * 0.06);
     burst(h.x, h.y, 24, '#7bed9f', 200);
   }
-  h.abCd = C.abCd;
+  h.abCd = C.abCd * (h.team === 0 ? 1 - 0.04 * save.meta.cd : 1);
   if(h.me) beep(300, 0.25, 'sawtooth', 0.05);
   return true;
 }
@@ -1565,8 +1641,8 @@ function update(dt){
       h = heroes[j]; if(h.team !== 0 || !h.alive) continue;
       var cd = Math.hypot(h.x - cn.x, h.y - cn.y);
       if(cd < h.r + 12){
-        cn.dead = true; M[0].coins += cn.v; stats.coins += cn.v;
-        if(h.me){ popText(h.x, h.y - 24, '+' + cn.v, '#ffd43b'); beep(900, 0.04, 'sine', 0.02); }
+        cn.dead = true; var gain = cn.v * (1 + 0.06 * save.meta.loot); M[0].coins += gain; stats.coins += gain;
+        if(h.me){ popText(h.x, h.y - 24, '+' + Math.round(gain), '#ffd43b'); beep(900, 0.04, 'sine', 0.02); }
         break;
       }
       if(cd < h.r + 70){ var cp = 220 * dt; cn.x += (h.x - cn.x) / cd * cp; cn.y += (h.y - cn.y) / cd * cp; }
@@ -2027,7 +2103,7 @@ resize();
 renderMenu();
 requestAnimationFrame(function(t){ last = t; requestAnimationFrame(frame); });
 
-globalThis.__flotte = {abCount: function(){ return abCount; }, resetAb: function(){ abCount[0] = 0; abCount[1] = 0; }, start: startMatch, S: function(){ return state; }, M: function(){ return M; }, heroes: function(){ return heroes; }, drones: function(){ return drones; },
+globalThis.__flotte = {ringLayouts: function(){ return ringLayouts; }, ringFocus: function(){ return ringFocus; }, dropCoin: function(x, y, v){ coins.push({x: x, y: y, v: v, t: 0, life: 30}); }, abCount: function(){ return abCount; }, resetAb: function(){ abCount[0] = 0; abCount[1] = 0; }, start: startMatch, S: function(){ return state; }, M: function(){ return M; }, heroes: function(){ return heroes; }, drones: function(){ return drones; },
   me: function(){ return me; }, save: function(){ return save; }, time: function(){ return time; }, stats: function(){ return stats; },
   setStick: function(x, y){ stick = {id: 1, ox: 200, oy: 400, x: 200 + x, y: 400 + y}; }, ability: function(){ useAbility(me); }, buy: buyUpg, buyShip: function(c){ return buyShipFor(0, c, save.up[c]); }, openPlan: openAttackPlanner, pDown: attackPointerDown, pMove: attackPointerMove, pUp: attackPointerUp, planSave: function(){ closeAttackPlanner(true); }, planClear: clearAttackRoute, drafts: function(){ return attackDraft; }, selGroup: function(id){ selectedAttackGroup = id; }, renderUpg: renderUpg, ovB1: function(){ $('ovB1').click(); },
   diff: function(i){ save.diff = i; }, sel: function(c){ save.sel = c; }, renderMenu: renderMenu, goMenu: goMenu, up: function(){ return $('upB'); }};
