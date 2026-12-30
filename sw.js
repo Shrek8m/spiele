@@ -1,6 +1,6 @@
 // Spielhalle – Service Worker (Offline-Cache)
 // Bei Änderungen an Dateien die Versionsnummer erhöhen, z. B. v2.
-const CACHE = 'spielhalle-v24';
+const CACHE = 'spielhalle-v27';
 const FILES = [
   './',
   './index.html',
@@ -9,6 +9,7 @@ const FILES = [
   './spaceio.html',
   './flotte.html',
   './burg.html',
+  './zombieburg.html',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
@@ -17,7 +18,7 @@ const FILES = [
 
 self.addEventListener('install', e => {
   e.waitUntil(
-    caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())
+    caches.open(CACHE).then(c => c.addAll(FILES).then(() => c.add('https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js').catch(() => {}))).then(() => self.skipWaiting())
   );
 });
 
