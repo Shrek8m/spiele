@@ -25,7 +25,7 @@ button:disabled{opacity:.4}
 #over h1{font-size:40px}
 </style></head><body>
 <a class="p" id="home" href="index.html" aria-label="Zur Spielhalle zurück">←</a><button id="tags">Schilder an</button><div class="p" id="hud"></div><div class="p" id="menu"></div>
-<div class="p" id="pick"></div><div class="p" id="over"><h1>Zombieburg</h1><p id="msg">Halte die Burg. Laufe mit WASD, Pfeiltasten oder durch Ziehen. Gekämpft wird automatisch. Sammle Münzen und stelle dich auf die goldenen Felder, um zu bauen.</p><button id="go">Spiel starten</button></div>
+<div class="p" id="pick"></div><div class="p" id="over"><h1>Zombieburg</h1><p id="msg">Halte die Burg. Laufe mit WASD, Pfeiltasten oder durch Ziehen. Gekämpft wird automatisch. Sammle Münzen und stelle dich auf die goldenen Felder, um zu bauen.</p><button id="go">Spiel starten</button> <button id="fresh" style="display:none">Neues Spiel</button></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const T=THREE,$=id=>document.getElementById(id),R=Math.random,H=Math.hypot;
@@ -93,8 +93,8 @@ const arrow=(x,z)=>`<span class="ar" style="transform:rotate(${Math.atan2(x-me.x
 function morning(){if(!surv){const[x,z]=spot(),g=man('#e8b98a','#e0c040',1);P(g,box,'#ff5a3c',.3,1,.3,0,2.6);g.position.set(x,0,z);surv={g,follow:false};say('Jemand ruft im Wald um Hilfe!')}
 if(chests.length<3){const[x,z]=spot(),g=G(x,z);P(g,box,'#7a4a22',1.4,.8,1);P(g,box,'#ffd23f',1.5,.25,1.1,0,.8);P(g,box,'#ffd23f',.15,3,.15,0,1.2);chests.push(g)}}
 function phase(){night=!night;pt=night?90:60;
-if(night){say('Nacht '+day+' beginnt!');if(day%5==0){spawn('b',from);say('Nacht '+day+': Ein Boss kommt!')}}
-else{day++;dbl=false;from=R()*6|0;coin+=farmer*40;morning()}}
+if(night){say(blood?'🩸 Blutmond! Doppelte Münzen':'Nacht '+day+' beginnt!');if(day%5==0){spawn('b',from);say('Nacht '+day+': Ein Boss kommt!')}}
+else{day++;dbl=false;blood=day>=3&&day%5!=0&&R()<.25;from=R()*6|0;coin+=farmer*40;morning();if(blood)say('🩸 Heute Nacht ist Blutmond!')}}
 function reward(){state='pick';const m=$('pick');m.style.display='block';m.innerHTML='<b class="t">Boss besiegt! Wähle:</b><button data-r="0">Türme schießen 15 % schneller</button><button data-r="1">Doppelte Münzen für eine Nacht</button><button data-r="2">Burg heilen, +30 % Leben</button>'}
 $('pick').onpointerdown=e=>{const r=e.target.dataset.r;if(!r)return;e.preventDefault();if(r=='0')fast*=.85;else if(r=='1'){dbl=true;if(!night)say('Gilt für die nächste Nacht')}else{const c=pads[0];c.boost=(c.boost||1)*1.3;c.max*=1.3;c.hp=c.max}$('pick').style.display='none';state='run'};
 function reset(){[surv&&surv.g,...chests,...folk].forEach(o=>o&&sc.remove(o));surv=null;chests=[];folk=[];night=false;day=1;pt=60;from=R()*6|0;dbl=false;fast=1;smith=healer=farmer=0;$('pick').style.display='none';ext=0;clearing(0);solids=allSolids;yard.visible=false;pads.forEach(p=>{p.tag&&p.tag.remove();sc.remove(p.m,p.g,...p.ally)});[...Z,...coins,...fx].forEach(o=>sc.remove(o.g||o));pads=[];Z=[];coins=[];fx=[];cur=stood=null;$('menu').style.display='none';
@@ -147,10 +147,23 @@ const c=p.k?cost(p.k,p.l):Math.min(...p.o.filter(k=>k!='tesla').map(k=>cost(k,0)
 if(!showTags||(!close&&!ok)){p.tag.style.display='none';continue}
 const t=close?(p.k?ICON[p.k]+' '+p.l+(ok?' ⬆':''):'＋'):'';if(p.tag.textContent!=t)p.tag.textContent=t;p.tag.classList.toggle('ok',ok);p.tag.classList.toggle('dot',!close);
 p.tag.style.left=(v.x+1)/2*innerWidth+'px';p.tag.style.top=(1-v.y)/2*innerHeight+'px'}}
-function end(){state='over';let best=0;try{best=+localStorage.zombie_nights||0;localStorage.zombie_nights=Math.max(best,day-1)}catch(e){}
+function end(){state='over';try{localStorage.removeItem('zombie_save')}catch(e){}$('fresh').style.display='none';let best=0;try{best=+localStorage.zombie_nights||0;localStorage.zombie_nights=Math.max(best,day-1)}catch(e){}
 $('msg').textContent=`Die Burg ist gefallen. Du hast ${day-1} Nächte überstanden und ${kills} Zombies besiegt. Rekord: ${Math.max(best,day-1)} Nächte.`;$('go').textContent='Neu starten';$('over').style.display='block';$('menu').style.display='none'}
-$('go').onclick=()=>{reset();state='run';$('over').style.display='none'};
-function step(dt){time+=dt;
+const KEY='zombie_save';let blood=false,saveT=0;
+const load=()=>{try{return JSON.parse(localStorage.getItem(KEY))}catch(e){return null}};
+function save(){if(state!='run'&&state!='pick')return;try{localStorage.setItem(KEY,JSON.stringify({day,night,pt,from,blood,coin,kills,ext,fast,smith,healer,farmer,dbl,boss:state=='pick',
+pads:pads.map(p=>({k:p.k,l:p.l,multi:p.multi,frost:p.frost,spike:p.spike,spent:p.spent,boost:p.boost,hp:p.hp}))}))}catch(e){}}
+function restore(d){({day,from,blood,coin,kills,fast,smith,healer,farmer,dbl}=d);for(let i=0;i<d.ext;i++)expand();
+d.pads.forEach((q,i)=>{const p=pads[i];if(!p||!q.k)return;Object.assign(p,q,{hp:p.hp,sure:false});build(p);p.hp=Math.min(q.hp,p.max)});
+night=false;pt=d.night?15:d.pt;if(d.night)say('Die Nacht beginnt gleich neu');
+for(let i=0;i<Math.min(12,smith+healer+farmer);i++){const m=man('#e8b98a','#e0c040',1);m.position.set(-5+(i%6)*2,0,-5);folk.push(m)}
+if(d.boss)reward()}
+function start(d){reset();blood=false;state='run';if(d)restore(d);$('over').style.display='none'}
+$('go').onclick=()=>start(state=='menu'?load():null);
+$('fresh').onclick=()=>{if($('fresh').textContent!='Wirklich? Stand wird gelöscht'){$('fresh').textContent='Wirklich? Stand wird gelöscht';return}try{localStorage.removeItem(KEY)}catch(e){}$('fresh').style.display='none';start(null)};
+{const d=load();if(d){$('go').textContent='Weiterspielen (Tag '+d.day+')';$('fresh').style.display='inline-block'}}
+addEventListener('pagehide',save);document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});
+function step(dt){time+=dt;saveT-=dt;if(saveT<0){saveT=3;save()}
 const r=(K.KeyD|K.ArrowRight)-(K.KeyA|K.ArrowLeft)+jx,u=(K.KeyW|K.ArrowUp)-(K.KeyS|K.ArrowDown)-jy,l=Math.max(1,H(r,u));
 const dx=(r-u)*.707/l*10.5*dt,dz=(-r-u)*.707/l*10.5*dt;
 const walls=pads.filter(p=>p.k&&p.k!='gate').flatMap(p=>p.cs).concat(solids);
@@ -161,13 +174,13 @@ hero.position.set(me.x,0,me.z);if(dx||dz){hero.rotation.y=Math.atan2(dx,dz);hero
 me.cd-=dt;const t=near(me.x,me.z,3.2);if(t&&me.cd<0){me.cd=.45;hurt(t,30);shot(me,1.2,t,'#fff')}
 me.hp=Math.min(100,me.hp+dt*((H(me.x,me.z)<9?6:.5)+healer*3));
 pt-=dt;noteT-=dt;if(pt<0)phase();
-spawnT-=dt;if(spawnT<0&&Z.length<70){spawnT=night?Math.max(.6,2.6-day*.15):8;const q=R();spawn(day>2&&q<.1?'t':day>1&&q<.3?'f':'n',night&&R()<.85?from:undefined)}
+spawnT-=dt;if(spawnT<0&&Z.length<70){spawnT=night?Math.max(.6,2.6-day*.15)*(blood?.5:1):8;const q=R();spawn(day>2&&q<.1?'t':day>1&&q<.3?'f':'n',night&&R()<.85?from:undefined)}
 if(surv){const g=surv.g.position,d=H(me.x-g.x,me.z-g.z);if(d<2&&!surv.follow){surv.follow=true;say('Bring die Person zur Burg!')}
 if(surv.follow&&d>1.6){g.x+=(me.x-g.x)/d*10*dt;g.z+=(me.z-g.z)/d*10*dt}
 if(surv.follow&&H(g.x,g.z)<12){const q=R()*3|0;if(q==0){smith++;say('Ein Schmied: Türme +15 % Schaden')}else if(q==1){healer++;say('Eine Heilerin: Du heilst schneller')}else{farmer++;say('Ein Bauer: +40 Münzen jeden Morgen')}
 g.set(-5+(folk.length%6)*2,0,-5);surv.g.children[surv.g.children.length-1].visible=false;folk.push(surv.g);surv=null}}
 chests=chests.filter(g=>{if(H(me.x-g.position.x,me.z-g.position.z)>2)return true;const v=60+15*day;coin+=v;say('Schatz: +'+v+' 🪙');sc.remove(g);return false});
-const dk=night?1:0;hemi.intensity+=((dk?.35:.75)-hemi.intensity)*dt;sun.intensity+=((dk?.15:.7)-sun.intensity)*dt;sc.background.set(dk?'#0a1020':'#1d2a22');sc.fog.color.set(dk?'#0a1020':'#1d2a22');
+const dk=night?1:0,sky=dk?(blood?'#3a0c0c':'#0a1020'):'#1d2a22';hemi.intensity+=((dk?.35:.75)-hemi.intensity)*dt;sun.intensity+=((dk?.15:.7)-sun.intensity)*dt;sc.background.set(sky);sc.fog.color.set(sky);
 const blocks=pads.filter(p=>p.k).flatMap(p=>p.cs.map(c=>({...c,p})));
 for(const e of Z){e.ghost=(e.ghost||0)-dt;e.st=(e.st||0)+dt;if(e.st>4){const q=H(e.x-me.x,e.z-me.z),o=H(e.x,e.z);if(e.d0-o<2&&q>8)e.ghost=3;e.d0=o;e.st=0}e.slow-=dt;e.cd-=dt;e.av-=dt;
 const hunt=H(me.x-e.x,me.z-e.z)<8,tx=hunt?me.x:0,tz=hunt?me.z:0;let ax=tx-e.x,az=tz-e.z;const d=H(ax,az)||1;ax/=d;az/=d;
@@ -186,13 +199,13 @@ if(s.a){const f=P(sc,rock,'#ff9b30',s.a,1,s.a,e.x,0,e.z);f.life=.15;fx.push(f)}}
 if(p.k=='repair')for(const q of pads)if(q.k)q.hp=Math.min(q.max,q.hp+st_(p,'d')*dt);
 for(const a of p.ally){a.cd-=dt;const e=near(p.bx,p.bz,14+6*ext),g=a.position;let co,cd=1e9;if(!e)for(const c of coins){const q=H(c.position.x-g.x,c.position.z-g.z);if(q<cd){cd=q;co=c}}
 const hx=e?e.x:co?co.position.x:p.bx,hz=e?e.z:co?co.position.z:p.bz+2,d=H(hx-g.x,hz-g.z);if(d>(e?1.3:.3)){g.x+=(hx-g.x)/d*4*dt;g.z+=(hz-g.z)/d*4*dt;a.rotation.y=Math.atan2(hx-g.x,hz-g.z)}else if(e&&a.cd<0){a.cd=.8;hurt(e,st_(p,'d'))}}}
-Z=Z.filter(e=>{if(e.hp>0)return true;sc.remove(e.g);kills++;if(e.boss)reward();const m=P(sc,cyl,'#ffd23f',.6,.12,.6,e.x,.4,e.z);m.val=e.val*(dbl?2:1);coins.push(m);return false});
+Z=Z.filter(e=>{if(e.hp>0)return true;sc.remove(e.g);kills++;if(e.boss)reward();const m=P(sc,cyl,'#ffd23f',.6,.12,.6,e.x,.4,e.z);m.val=e.val*(dbl||blood&&night?2:1);coins.push(m);return false});
 coins=coins.filter(c=>{c.rotation.y+=dt*4;const d=H(me.x-c.position.x,me.z-c.position.z);if(d<5){c.position.x+=(me.x-c.position.x)*dt*8;c.position.z+=(me.z-c.position.z)*dt*8}if(d<.8||pads.some(p=>p.ally.some(a=>H(a.position.x-c.position.x,a.position.z-c.position.z)<1))){coin+=c.val;sc.remove(c);return false}return true});
 fx=fx.filter(f=>(f.life-=dt)>0||(sc.remove(f),false));
 const on=pads.find(p=>H(me.x-p.x,me.z-p.z)<2.6)||null;if(on!==stood){stood=on;open_(on)}
 if(me.hp<=0){if(surv)surv.follow=false;me.hp=100;me.x=0;me.z=9;coin=Math.floor(coin*.7)}
 hudT-=dt;if(hudT<0){hudT=.2;const c=pads[0];afford();
-$('hud').innerHTML=`<b class="t">🪙 ${coin}</b><br>Burg ${Math.ceil(c.hp)}<div class="bar"><i style="width:${100*c.hp/c.max}%"></i></div>Du ${Math.ceil(me.hp)}<div class="bar"><i style="width:${me.hp}%"></i></div>${night?'🌙 Nacht':'☀️ Tag'} ${day}: ${pt|0} s<br>${night?'Angriff':'Nächster Angriff'} aus ${DIR[from]} ${arrow(...spawns[from])}${surv&&!surv.follow?'<br>Hilferuf '+arrow(surv.g.position.x,surv.g.position.z):''}${chests[0]?'<br>Truhe '+arrow(chests[0].position.x,chests[0].position.z):''}${noteT>0?'<br><b>'+note+'</b>':''}${Z.some(e=>e.boss)?'<br><b>Boss im Anmarsch!</b>':''}`}}
+$('hud').innerHTML=`<b class="t">🪙 ${coin}</b><br>Burg ${Math.ceil(c.hp)}<div class="bar"><i style="width:${100*c.hp/c.max}%"></i></div>Du ${Math.ceil(me.hp)}<div class="bar"><i style="width:${me.hp}%"></i></div>${night?(blood?'🩸 Blutmond':'🌙 Nacht'):'☀️ Tag'} ${day}: ${pt|0} s<br>${night?'Angriff':'Nächster Angriff'} aus ${DIR[from]} ${arrow(...spawns[from])}${surv&&!surv.follow?'<br>Hilferuf '+arrow(surv.g.position.x,surv.g.position.z):''}${chests[0]?'<br>Truhe '+arrow(chests[0].position.x,chests[0].position.z):''}${noteT>0?'<br><b>'+note+'</b>':''}${Z.some(e=>e.boss)?'<br><b>Boss im Anmarsch!</b>':''}`}}
 reset();let last=0;
 ren.setAnimationLoop(n=>{const dt=Math.min(.05,(n-last)/1000);last=n;if(state=='run')step(dt);cam.position.set(me.x+40,48,me.z+40);cam.lookAt(me.x,0,me.z);ren.render(sc,cam);cam.updateMatrixWorld();labels()});
 </script></body></html>
