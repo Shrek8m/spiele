@@ -1,6 +1,6 @@
 // Spielhalle – Service Worker (Offline-Cache)
 // Bei Änderungen an Dateien die Versionsnummer erhöhen, z. B. v2.
-const CACHE = 'spielhalle-v27';
+const CACHE = 'spielhalle-v28';
 const FILES = [
   './',
   './index.html',
