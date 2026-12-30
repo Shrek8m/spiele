@@ -17,6 +17,7 @@ canvas{display:block}
 .main{display:block;width:100%;font-size:16px;padding:12px;background:var(--gold);color:#201500}.small{background:none;color:var(--red);text-decoration:underline;display:block;margin:6px auto 0;padding:4px}
 #hud,#home{z-index:2}#menu{z-index:3;max-height:45vh;overflow:auto}#over{z-index:4}
 #pick{inset:0;margin:auto;width:min(300px,80%);height:max-content;display:none;z-index:5}#pick button{display:block;width:100%}.ar{display:inline-block}
+#act{position:fixed;right:8px;top:calc(104px + env(safe-area-inset-top,0px));z-index:2;text-align:right}#act button{display:block;margin-left:auto}
 h1,b.t{font:400 20px "Pirata One",serif;margin:0}
 #menu{left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));max-width:420px;margin:auto;display:none}
 button{font:600 14px system-ui;background:var(--ink);color:var(--pane);border:0;border-radius:3px;padding:9px;margin:4px 4px 0 0}
@@ -25,7 +26,7 @@ button:disabled{opacity:.4}
 #over h1{font-size:40px}
 </style></head><body>
 <a class="p" id="home" href="index.html" aria-label="Zur Spielhalle zurück">←</a><button id="tags">Schilder an</button><div class="p" id="hud"></div><div class="p" id="menu"></div>
-<div class="p" id="pick"></div><div class="p" id="over"><h1>Zombieburg</h1><p id="msg">Halte die Burg. Laufe mit WASD, Pfeiltasten oder durch Ziehen. Gekämpft wird automatisch. Sammle Münzen und stelle dich auf die goldenen Felder, um zu bauen.</p><button id="go">Spiel starten</button> <button id="fresh" style="display:none">Neues Spiel</button></div>
+<div id="act"></div><div class="p" id="pick"></div><div class="p" id="over"><h1>Zombieburg</h1><p id="msg">Halte die Burg. Laufe mit WASD, Pfeiltasten oder durch Ziehen. Gekämpft wird automatisch. Sammle Münzen und stelle dich auf die goldenen Felder, um zu bauen.</p><button id="go">Spiel starten</button> <button id="fresh" style="display:none">Neues Spiel</button></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const T=THREE,$=id=>document.getElementById(id),R=Math.random,H=Math.hypot;
@@ -90,13 +91,13 @@ let night=false,day=1,pt=60,from=0,dbl=false,fast=1,smith=0,healer=0,farmer=0,su
 const say=t=>{note=t;noteT=4};
 const spot=()=>{let x,z,i=0;do{const a=R()*6.283,r=36+R()*16;x=Math.cos(a)*r;z=Math.sin(a)*r}while(hit(x,z,1,solids)&&i++<40);return[x,z]};
 const arrow=(x,z)=>`<span class="ar" style="transform:rotate(${Math.atan2(x-me.x+z-me.z,x-me.x-z+me.z)}rad)">➤</span>`;
-function morning(){if(!surv){const[x,z]=spot(),g=man('#e8b98a','#e0c040',1);P(g,box,'#ff5a3c',.3,1,.3,0,2.6);g.position.set(x,0,z);surv={g,follow:false};say('Jemand ruft im Wald um Hilfe!')}
+function morning(){newDay();if(!surv){const[x,z]=spot(),g=man('#e8b98a','#e0c040',1);P(g,box,'#ff5a3c',.3,1,.3,0,2.6);g.position.set(x,0,z);surv={g,follow:false};say('Jemand ruft im Wald um Hilfe!')}
 if(chests.length<3){const[x,z]=spot(),g=G(x,z);P(g,box,'#7a4a22',1.4,.8,1);P(g,box,'#ffd23f',1.5,.25,1.1,0,.8);P(g,box,'#ffd23f',.15,3,.15,0,1.2);chests.push(g)}}
 function phase(){night=!night;pt=night?90:60;
-if(night){say(blood?'🩸 Blutmond! Doppelte Münzen':'Nacht '+day+' beginnt!');if(day%5==0){spawn('b',from);say('Nacht '+day+': Ein Boss kommt!')}}
-else{day++;dbl=false;blood=day>=3&&day%5!=0&&R()<.25;from=R()*6|0;coin+=farmer*40;morning();if(blood)say('🩸 Heute Nacht ist Blutmond!')}}
+if(night){say(blood?'🩸 Blutmond! Doppelte Münzen':'Nacht '+day+' beginnt!');if(day==20&&!kingDead){spawn('k',from);say('👑 Der Zombiekönig kommt!')}else if(day%5==0){spawn('b',from);say('Nacht '+day+': Ein Boss kommt!')}}
+else{if(!hurtNight)ach('Unversehrte Nacht');if(day>=10)ach('10 Nächte');const bil=Object.entries(tally).sort((a,b)=>b[1]-a[1]).slice(0,3).map(a=>a.join(' ')).join(', ');tally={};hurtNight=false;day++;dbl=false;blood=day>=3&&day%5!=0&&R()<.25;from=R()*6|0;coin+=farmer*40;morning();if(blood)say('🩸 Heute Nacht ist Blutmond!');nestDown=false;if(bil){say('Nachtbilanz: '+bil);noteT=8}}if(night&&nest){sc.remove(nest.g);nest=null}}
 function reward(){state='pick';const m=$('pick');m.style.display='block';m.innerHTML='<b class="t">Boss besiegt! Wähle:</b><button data-r="0">Türme schießen 15 % schneller</button><button data-r="1">Doppelte Münzen für eine Nacht</button><button data-r="2">Burg heilen, +30 % Leben</button>'}
-$('pick').onpointerdown=e=>{const r=e.target.dataset.r;if(!r)return;e.preventDefault();if(r=='0')fast*=.85;else if(r=='1'){dbl=true;if(!night)say('Gilt für die nächste Nacht')}else{const c=pads[0];c.boost=(c.boost||1)*1.3;c.max*=1.3;c.hp=c.max}$('pick').style.display='none';state='run'};
+$('pick').onpointerdown=e=>{const r=e.target.dataset.r;if(!r)return;e.preventDefault();if(r=='0')fast*=.85;else if(r=='1'){dbl=true;if(!night)say('Gilt für die nächste Nacht')}else{const c=pads[0];c.boost=(c.boost||1)*1.3;c.max*=1.3;c.hp=c.max}$('pick').style.display='none';clearExtra();actHtml='';$('act').innerHTML='';state='run'};
 function reset(){[surv&&surv.g,...chests,...folk].forEach(o=>o&&sc.remove(o));surv=null;chests=[];folk=[];night=false;day=1;pt=60;from=R()*6|0;dbl=false;fast=1;smith=healer=farmer=0;$('pick').style.display='none';ext=0;clearing(0);solids=allSolids;yard.visible=false;pads.forEach(p=>{p.tag&&p.tag.remove();sc.remove(p.m,p.g,...p.ally)});[...Z,...coins,...fx].forEach(o=>sc.remove(o.g||o));pads=[];Z=[];coins=[];fx=[];cur=stood=null;$('menu').style.display='none';
 pad(0,6,['castle'],0,0);pads[0].k='castle';pads[0].l=1;build(pads[0]);pads[0].m.material=M('#e8c04a');
 pad(-7,-9,['wall'],0,-12);pad(9,-7,['wall'],12,0,Math.PI/2);pad(-9,7,['wall'],-12,0,Math.PI/2);pad(5,9,['gate'],0,12);
@@ -104,12 +105,52 @@ pad(-7,-9,['wall'],0,-12);pad(9,-7,['wall'],12,0,Math.PI/2);pad(-9,7,['wall'],-1
 for(const[x,z]of[[-8,-4],[8,4],[5,-8],[-5,8],[15,15],[-15,-15],[15,-15],[-15,15]])pad(x,z,['watch','bow','cannon','tesla']);
 pad(-7,2,['repair']);pad(7,-2,['camp']);
 me={x:0,z:9,hp:100,cd:0};coin=150;time=0;spawnT=8;kills=0;morning()}
-const Ty={n:['#7fae5a','#4c4a3a',1,45,2.1,6,6,9],f:['#b7c95a','#7a3b32',.85,28,4,4,4,11],t:['#6e8f6a','#3b3f52',1.6,160,1.3,12,22,32],b:['#8d5ba8','#3a1620',2.6,550,1.3,20,35,200]};
-function spawn(k,i){const[c,b,s,hp,v,pd,bd,val]=Ty[k],p=spawns[i===undefined?R()*6|0:i],f=k=='b'?1+Math.max(0,day/5-1)*.35:1+time/600;Z.push({g:man(c,b,s),x:p[0]+R()*4-2,z:p[1]+R()*4-2,hp:hp*f,v,pd:pd*(k=='b'?1:1+time/900),bd:bd*(k=='b'?1:1+time/900),val,boss:k=='b',r:.4*s,cd:0,side:R()<.5?1:-1,av:0})}
-function hurt(z,d){z.hp-=d}
+const Ty={n:['#7fae5a','#4c4a3a',1,45,2.1,6,6,9],f:['#b7c95a','#7a3b32',.85,28,4,4,4,11],t:['#6e8f6a','#3b3f52',1.6,160,1.3,12,22,32],x:['#e8702a','#5a2a10',1,40,3,8,0,12],j:['#5ac8c8','#20505a',.9,45,3.2,8,8,14],k:['#ffcf3a','#4a0f30',3.4,5000,1.2,30,60,600],b:['#8d5ba8','#3a1620',2.6,550,1.3,20,35,200]};
+function spawn(k,i){const[c,b,s,hp,v,pd,bd,val]=Ty[k],p=spawns[i===undefined?R()*6|0:i],f=k=='b'?1+Math.max(0,day/5-1)*.35:1+time/600;Z.push({g:man(c,b,s),x:p[0]+R()*4-2,z:p[1]+R()*4-2,hp:hp*f,v,pd:pd*(k=='b'?1:1+time/900),bd:bd*(k=='b'?1:1+time/900),val,boss:k=='b'||k=='k',king:k=='k',boom:k=='x',jump:k=='j',r:.4*s,cd:0,side:R()<.5?1:-1,av:0})}
+function hurt(z,d,by='Held'){z.hp-=d;z.by=by}
 function shot(a,y,b,c){const m=P(sc,box,c,.12,.12,1);const A=new T.Vector3(a.x,y,a.z),B=new T.Vector3(b.x,1,b.z);m.position.copy(A).lerp(B,.5);m.lookAt(B);m.scale.z=A.distanceTo(B);m.life=.08;fx.push(m)}
 const near=(x,z,r)=>{let best,d=r;for(const e of Z){const q=H(e.x-x,e.z-z);if(q<d&&e.hp>0){d=q;best=e}}return best};
 const hit=(x,z,r,list)=>list.find(c=>H(x-c.x,z-c.z)<c.r+r);
+// ---- Erweiterungen ----
+let wood=0,stone=0,horse=false,dog=null,hasDog=false,bombs=0,weather=0,kingDead=false,nest=null,nestDown=false,horseG=null,trader=null,piles=[],traps=[],tally={},hurtNight=false;
+const WET=['☀️ klar','🌫️ Nebel','🌧️ Regen'];
+function ach(t){try{const a=JSON.parse(localStorage.zombie_ach||'[]');if(!a.includes(t)){a.push(t);localStorage.zombie_ach=JSON.stringify(a);say('🏆 Erfolg: '+t)}}catch(e){}}
+function beast(c,h){const g=G();P(g,box,c,.6*h,.6*h,1.5*h,0,.5*h);P(g,box,c,.45*h,.5*h,.55*h,0,.9*h,.85*h);for(const x of[-.2,.2])for(const z of[-.5,.5])P(g,box,'#2b1d12',.15*h,.5*h,.15*h,x*h,0,z*h);return g}
+function place(g){const[x,z]=spot();g.position.set(x,0,z);return g}
+function newDay(){if(nest){sc.remove(nest.g);nest=null}
+const s=spawns[from],g=G(s[0]*.85,s[1]*.85);P(g,rock,'#6d2f55',4,2.5,4);P(g,cone,'#3a1620',1,2.5,1,0,2);nest={g,hp:250+40*day};
+weather=day<3?0:R()*3|0;
+piles.forEach(o=>sc.remove(o));piles=[];for(let i=0;i<6;i++){const w=i%2,o=place(G());P(o,w?rock:box,w?'#9a9da5':'#8a5a2b',1.2,.7,w?1.2:.6);o.wood=!w;piles.push(o)}
+if(horseG)sc.remove(horseG);horseG=!horse&&day>=2?place(beast('#7a4a22',1.4)):null;
+if(!dog&&(hasDog||day>=3)){dog=beast('#c9a06a',.7);hasDog?dog.position.set(me.x,0,me.z):place(dog);dog.cd=0}
+if(trader){sc.remove(trader);trader=null}if(day%3==0){trader=G(10,16);P(trader,cone,'#7a3fa0',4,3,4);say('Der Händler ist beim Tor')}}
+function clearExtra(){[nest&&nest.g,horseG,dog,trader,...piles,...traps].forEach(o=>o&&sc.remove(o));nest=horseG=dog=trader=null;piles=[];traps=[];wood=stone=bombs=0;horse=hasDog=kingDead=nestDown=hurtNight=false;tally={}}
+function trap(x,z,oil,n){const g=G(x,z);if(oil)P(g,cyl,'#b5401f',1.1,1.3,1.1);else for(let i=0;i<5;i++)P(g,cone,'#cfd2d8',.4,.6,.4,Math.cos(i*1.26),0,Math.sin(i*1.26));g.oil=oil;g.n=n;traps.push(g)}
+function needs(p){const n=p.l>=3?(p.l-2)*3:0;return n}
+let actHtml='';
+function actions(){let h='';if(state=='run'){if(!night)h+='<button data-a="spike">🪤 Falle 30</button><button data-a="oil">🛢️ Ölfass 60</button>';
+if(trader&&H(me.x-10,me.z-16)<5)h+='<button data-a="buy">💣 Bombe kaufen 150</button>';if(bombs)h+='<button data-a="boom">💥 Bombe zünden ('+bombs+')</button>'}
+if(h!=actHtml)$('act').innerHTML=actHtml=h}
+$('act').onpointerdown=e=>{const a=e.target.dataset.a;if(!a||state!='run')return;e.preventDefault();
+if(a=='spike'&&coin>=30){coin-=30;trap(me.x,me.z,false,25)}else if(a=='oil'&&coin>=60){coin-=60;trap(me.x,me.z,true,1)}
+else if(a=='buy'&&coin>=150){coin-=150;bombs++}else if(a=='boom'&&bombs){bombs--;for(const q of Z)hurt(q,500,'Bombe')}};
+function extra(dt){const d2=o=>H(me.x-o.position.x,me.z-o.position.z);
+if(nest){const g=nest.g.position;if(d2(nest.g)<4&&me.cd<0){me.cd=.45;nest.hp-=30;shot(me,1.2,g,'#fff')}
+if(nest.hp<=0){sc.remove(nest.g);nest=null;nestDown=true;coin+=80;say('Nest zerstört! Heute Nacht kommen weniger');ach('Nestzerstörer')}}
+piles=piles.filter(o=>{if(d2(o)>2)return true;o.wood?wood+=5:stone+=5;say(o.wood?'+5 Holz':'+5 Stein');sc.remove(o);return false});
+if(horseG&&d2(horseG)<2){horse=true;say('Du hast ein Pferd!')}
+if(horse&&horseG){horseG.position.set(me.x,0,me.z);horseG.rotation.y=hero.rotation.y}hero.position.y=horse?1:0;
+if(dog){const g=dog.position;if(!hasDog&&d2(dog)<2){hasDog=true;say('Ein Hund begleitet dich jetzt')}
+if(hasDog){dog.cd-=dt;const e=near(me.x,me.z,9);let co=null;if(!e)co=coins.find(c=>H(c.position.x-me.x,c.position.z-me.z)<12);
+const t=e||(co&&co.position)||{x:me.x+1.5,z:me.z+1.5},d=H(t.x-g.x,t.z-g.z);
+if(d>.8){const v=Math.min(d,15*dt)/d;g.x+=(t.x-g.x)*v;g.z+=(t.z-g.z)*v;dog.rotation.y=Math.atan2(t.x-g.x,t.z-g.z)}else if(e&&dog.cd<0){dog.cd=.7;hurt(e,18,'Hund')}
+if(co&&H(co.position.x-g.x,co.position.z-g.z)<1){coin+=co.val;sc.remove(co);coins.splice(coins.indexOf(co),1)}}}
+for(const t of traps){const x=t.position.x,z=t.position.z,e=near(x,z,1.6);if(!e)continue;
+if(t.oil){if(weather==2)continue;for(const q of Z)if(H(q.x-x,q.z-z)<4.5)hurt(q,300,'Fallen');const f=P(sc,rock,'#ff9b30',8,3,8,x,0,z);f.life=.25;fx.push(f);t.n=0}
+else if((t.w=(t.w||0)-dt)<0){t.w=.6;t.n--;for(const q of Z)if(H(q.x-x,q.z-z)<1.6)hurt(q,30,'Fallen')}}
+traps=traps.filter(t=>t.n>0||(sc.remove(t),false));
+sc.fog.near=weather==1?48:55;sc.fog.far=weather==1?78:95;
+if(smith+healer+farmer>=5)ach('5 Retter');actions()}
 const K={};onkeydown=e=>K[e.code]=1;onkeyup=e=>K[e.code]=0;
 let drag=null,jx=0,jy=0;const cv=ren.domElement;
 cv.onpointerdown=e=>{drag=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)};
@@ -119,7 +160,7 @@ function menu(){const m=$('menu'),p=cur;if(!p){m.style.display='none';return}m.s
 const btn=(k,c,t,cls='')=>`<button class="${cls}" data-k="${k}" data-c="${c}">${t}${c?': '+c+' 🪙':''}</button>`;
 let h=`<button data-k="close" style="float:right">✕</button><b class="t">${p.k?ICON[p.k]+' '+S[p.k].n+' Stufe '+p.l:'Freier Bauplatz'}</b><br>`;const lock=[];
 if(!p.k){for(const k of p.o){if(k=='tesla'&&pads[0].l<2)lock.push([2,'Blitzturm (Burgstufe)']);else h+=btn(k,cost(k,0),ICON[k]+' '+S[k].n)}}
-else{h+=btn('up',cost(p.k,p.l),'⬆ Ausbauen auf Stufe '+(p.l+1),'main');
+else{h+=btn('up',cost(p.k,p.l),'⬆ Ausbauen auf Stufe '+(p.l+1),'main');if(needs(p))h+=`<div>Braucht ${needs(p)} 🪵 und ${needs(p)} 🪨</div>`;
 const tower=S[p.k].rg&&p.k!='castle',mu=p.multi||0;
 if(tower){const n=(mu+1)*3;if(p.l>=n)h+=btn('multi',60+60*mu,'Mehrfachschuss +1');else lock.push([n,'Mehrfachschuss']);
 if(!p.frost){if(p.l>=5)h+=btn('frost',100,'Frostgeschosse');else lock.push([5,'Frostgeschosse'])}}
@@ -135,7 +176,7 @@ function open_(p){if(cur)cur.sure=false;cur=p;menu()}
 $('menu').onpointerdown=e=>{const d=e.target.dataset,p=cur,k=d.k;if(!k||!p||state!='run'||coin<+d.c)return;e.preventDefault();
 if(k=='close')return open_(null);
 if(k=='del'){if(!p.sure)p.sure=true;else{coin+=p.spent/2|0;p.sure=false;ruin(p)}return menu()}
-coin-=+d.c;p.spent=(p.spent||0)+ +d.c;
+if(k=='up'){const n=needs(p);if(wood<n||stone<n){say('Dafür brauchst du '+n+' Holz und '+n+' Stein');return}wood-=n;stone-=n}coin-=+d.c;p.spent=(p.spent||0)+ +d.c;
 if(k=='ext')expand();else if(k=='fix')p.hp=p.max;else if(k=='multi')p.multi=(p.multi||0)+1;else if(k=='frost'||k=='spike')p[k]=true;
 else{if(k!='up')p.k=k;p.l++;build(p)}menu()};
 // Schilder über allen Bauplätzen, antippbar
@@ -151,13 +192,13 @@ function end(){state='over';try{localStorage.removeItem('zombie_save')}catch(e){
 $('msg').textContent=`Die Burg ist gefallen. Du hast ${day-1} Nächte überstanden und ${kills} Zombies besiegt. Rekord: ${Math.max(best,day-1)} Nächte.`;$('go').textContent='Neu starten';$('over').style.display='block';$('menu').style.display='none'}
 const KEY='zombie_save';let blood=false,saveT=0;
 const load=()=>{try{return JSON.parse(localStorage.getItem(KEY))}catch(e){return null}};
-function save(){if(state!='run'&&state!='pick')return;try{localStorage.setItem(KEY,JSON.stringify({day,night,pt,from,blood,coin,kills,ext,fast,smith,healer,farmer,dbl,boss:state=='pick',
+function save(){if(state!='run'&&state!='pick')return;try{localStorage.setItem(KEY,JSON.stringify({wood,stone,horse,hasDog,bombs,weather,kingDead,traps:traps.map(t=>[t.position.x,t.position.z,t.oil,t.n]),day,night,pt,from,blood,coin,kills,ext,fast,smith,healer,farmer,dbl,boss:state=='pick',
 pads:pads.map(p=>({k:p.k,l:p.l,multi:p.multi,frost:p.frost,spike:p.spike,spent:p.spent,boost:p.boost,hp:p.hp}))}))}catch(e){}}
 function restore(d){({day,from,blood,coin,kills,fast,smith,healer,farmer,dbl}=d);for(let i=0;i<d.ext;i++)expand();
 d.pads.forEach((q,i)=>{const p=pads[i];if(!p||!q.k)return;Object.assign(p,q,{hp:p.hp,sure:false});build(p);p.hp=Math.min(q.hp,p.max)});
 night=false;pt=d.night?15:d.pt;if(d.night)say('Die Nacht beginnt gleich neu');
 for(let i=0;i<Math.min(12,smith+healer+farmer);i++){const m=man('#e8b98a','#e0c040',1);m.position.set(-5+(i%6)*2,0,-5);folk.push(m)}
-if(d.boss)reward()}
+wood=d.wood||0;stone=d.stone||0;horse=!!d.horse;hasDog=!!d.hasDog;bombs=d.bombs||0;kingDead=!!d.kingDead;if(dog){sc.remove(dog);dog=null}newDay();weather=d.weather||0;if(horse){horseG=beast('#7a4a22',1.4)}(d.traps||[]).forEach(t=>trap(...t));if(d.boss)reward()}
 function start(d){reset();blood=false;state='run';if(d)restore(d);$('over').style.display='none'}
 $('go').onclick=()=>start(state=='menu'?load():null);
 $('fresh').onclick=()=>{if($('fresh').textContent!='Wirklich? Stand wird gelöscht'){$('fresh').textContent='Wirklich? Stand wird gelöscht';return}try{localStorage.removeItem(KEY)}catch(e){}$('fresh').style.display='none';start(null)};
@@ -165,7 +206,7 @@ $('fresh').onclick=()=>{if($('fresh').textContent!='Wirklich? Stand wird gelösc
 addEventListener('pagehide',save);document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});
 function step(dt){time+=dt;saveT-=dt;if(saveT<0){saveT=3;save()}
 const r=(K.KeyD|K.ArrowRight)-(K.KeyA|K.ArrowLeft)+jx,u=(K.KeyW|K.ArrowUp)-(K.KeyS|K.ArrowDown)-jy,l=Math.max(1,H(r,u));
-const dx=(r-u)*.707/l*10.5*dt,dz=(-r-u)*.707/l*10.5*dt;
+const sp=horse?14:10.5,dx=(r-u)*.707/l*sp*dt,dz=(-r-u)*.707/l*sp*dt;
 const walls=pads.filter(p=>p.k&&p.k!='gate').flatMap(p=>p.cs).concat(solids);
 const gateOpen=pads.find(p=>p.k=='gate');if(gateOpen)walls.push(...gateOpen.cs.filter(c=>Math.abs(c.x)>3));
 for(let i=walls.length;i--;)if(hit(me.x,me.z,.4,[walls[i]]))walls.splice(i,1);
@@ -174,38 +215,38 @@ hero.position.set(me.x,0,me.z);if(dx||dz){hero.rotation.y=Math.atan2(dx,dz);hero
 me.cd-=dt;const t=near(me.x,me.z,3.2);if(t&&me.cd<0){me.cd=.45;hurt(t,30);shot(me,1.2,t,'#fff')}
 me.hp=Math.min(100,me.hp+dt*((H(me.x,me.z)<9?6:.5)+healer*3));
 pt-=dt;noteT-=dt;if(pt<0)phase();
-spawnT-=dt;if(spawnT<0&&Z.length<70){spawnT=night?Math.max(.6,2.6-day*.15)*(blood?.5:1):8;const q=R();spawn(day>2&&q<.1?'t':day>1&&q<.3?'f':'n',night&&R()<.85?from:undefined)}
+spawnT-=dt;if(spawnT<0&&Z.length<70){spawnT=night?Math.max(.6,2.6-day*.15)*(blood?.5:1)*(nestDown?1.7:1):8;const q=R();spawn(day>=4&&q>.92?'x':day>=6&&q>.84?'j':day>2&&q<.1?'t':day>1&&q<.3?'f':'n',night&&R()<.85?from:undefined)}
 if(surv){const g=surv.g.position,d=H(me.x-g.x,me.z-g.z);if(d<2&&!surv.follow){surv.follow=true;say('Bring die Person zur Burg!')}
 if(surv.follow&&d>1.6){g.x+=(me.x-g.x)/d*10*dt;g.z+=(me.z-g.z)/d*10*dt}
 if(surv.follow&&H(g.x,g.z)<12){const q=R()*3|0;if(q==0){smith++;say('Ein Schmied: Türme +15 % Schaden')}else if(q==1){healer++;say('Eine Heilerin: Du heilst schneller')}else{farmer++;say('Ein Bauer: +40 Münzen jeden Morgen')}
 g.set(-5+(folk.length%6)*2,0,-5);surv.g.children[surv.g.children.length-1].visible=false;folk.push(surv.g);surv=null}}
 chests=chests.filter(g=>{if(H(me.x-g.position.x,me.z-g.position.z)>2)return true;const v=60+15*day;coin+=v;say('Schatz: +'+v+' 🪙');sc.remove(g);return false});
-const dk=night?1:0,sky=dk?(blood?'#3a0c0c':'#0a1020'):'#1d2a22';hemi.intensity+=((dk?.35:.75)-hemi.intensity)*dt;sun.intensity+=((dk?.15:.7)-sun.intensity)*dt;sc.background.set(sky);sc.fog.color.set(sky);
+extra(dt);const dk=night?1:0,sky=dk?(blood?'#3a0c0c':'#0a1020'):'#1d2a22';hemi.intensity+=((dk?.35:.75)-hemi.intensity)*dt;sun.intensity+=((dk?.15:.7)-sun.intensity)*dt;sc.background.set(sky);sc.fog.color.set(sky);
 const blocks=pads.filter(p=>p.k).flatMap(p=>p.cs.map(c=>({...c,p})));
 for(const e of Z){e.ghost=(e.ghost||0)-dt;e.st=(e.st||0)+dt;if(e.st>4){const q=H(e.x-me.x,e.z-me.z),o=H(e.x,e.z);if(e.d0-o<2&&q>8)e.ghost=3;e.d0=o;e.st=0}e.slow-=dt;e.cd-=dt;e.av-=dt;
 const hunt=H(me.x-e.x,me.z-e.z)<8,tx=hunt?me.x:0,tz=hunt?me.z:0;let ax=tx-e.x,az=tz-e.z;const d=H(ax,az)||1;ax/=d;az/=d;
 if(hunt&&d<e.r+.8){if(e.cd<0){e.cd=1;me.hp-=e.pd}}else{
 if(e.av>0){[ax,az]=[(ax*.3-az*e.side),(az*.3+ax*e.side)]}
-const nx=e.x+ax*e.v*(e.slow>0?.5:1)*dt,nz=e.z+az*e.v*(e.slow>0?.5:1)*dt,b=hit(nx,nz,e.r,blocks);
-if(b){if(e.cd<0&&b.p.k){e.cd=1;b.p.hp-=e.bd;if(b.p.spike)hurt(e,8+4*b.p.l);if(b.p.hp<=0){ruin(b.p);if(state!='run')return;menu()}}}
+const nx=e.x+ax*e.v*(e.slow>0?.5:1)*(weather==2?.8:1)*dt,nz=e.z+az*e.v*(e.slow>0?.5:1)*(weather==2?.8:1)*dt,b=hit(nx,nz,e.r,e.jump?blocks.filter(c=>c.p.k!='wall'&&c.p.k!='gate'):blocks);
+if(b){if(e.cd<0&&b.p.k){e.cd=1;hurtNight=true;b.p.hp-=e.boom?150:e.bd;if(e.boom)e.hp=0;if(b.p.spike)hurt(e,8+4*b.p.l,'Stacheln');if(b.p.hp<=0){ruin(b.p);if(state!='run')return;menu()}}}
 else if(!(e.ghost>0)&&hit(nx,nz,e.r*.6,solids)){e.av=.7}else{e.x=nx;e.z=nz}}
 e.g.position.set(e.x,0,e.z);e.g.rotation.y=Math.atan2(ax,az);e.g.legs.forEach((q,i)=>q.rotation.x=Math.sin(time*e.v*3+i*3.14)*.6)}
 for(const p of pads){if(!p.k)continue;const s=S[p.k],i=p.l-1;p.t-=dt;
-if(s.rg&&p.t<0&&st_(p,'d')){const rg=st_(p,'rg'),d=st_(p,'d')*(1+.15*smith),n=(p.k=='tesla'?3:1)+(p.multi||0);
+if(s.rg&&p.t<0&&st_(p,'d')){const rg=st_(p,'rg')*(weather==1?.75:1),d=st_(p,'d')*(1+.15*smith),n=(p.k=='tesla'?3:1)+(p.multi||0);
 const es=Z.filter(e=>e.hp>0&&H(e.x-p.bx,e.z-p.bz)<rg).sort((a,b)=>H(a.x-p.bx,a.z-p.bz)-H(b.x-p.bx,b.z-p.bz)).slice(0,n);
 if(es.length){p.t=st_(p,'cd')*fast;for(const e of es){shot({x:p.bx,z:p.bz},p.h,e,s.a?'#222':p.k=='tesla'?'#7ae0ff':'#ffe08a');
-for(const q of s.a?Z.filter(q=>H(q.x-e.x,q.z-e.z)<s.a):[e]){hurt(q,d);if(p.frost)q.slow=1.5}
+for(const q of s.a?Z.filter(q=>H(q.x-e.x,q.z-e.z)<s.a):[e]){hurt(q,d,S[p.k].n);if(p.frost)q.slow=1.5}
 if(s.a){const f=P(sc,rock,'#ff9b30',s.a,1,s.a,e.x,0,e.z);f.life=.15;fx.push(f)}}}}
 if(p.k=='repair')for(const q of pads)if(q.k)q.hp=Math.min(q.max,q.hp+st_(p,'d')*dt);
 for(const a of p.ally){a.cd-=dt;const e=near(p.bx,p.bz,14+6*ext),g=a.position;let co,cd=1e9;if(!e)for(const c of coins){const q=H(c.position.x-g.x,c.position.z-g.z);if(q<cd){cd=q;co=c}}
-const hx=e?e.x:co?co.position.x:p.bx,hz=e?e.z:co?co.position.z:p.bz+2,d=H(hx-g.x,hz-g.z);if(d>(e?1.3:.3)){g.x+=(hx-g.x)/d*4*dt;g.z+=(hz-g.z)/d*4*dt;a.rotation.y=Math.atan2(hx-g.x,hz-g.z)}else if(e&&a.cd<0){a.cd=.8;hurt(e,st_(p,'d'))}}}
-Z=Z.filter(e=>{if(e.hp>0)return true;sc.remove(e.g);kills++;if(e.boss)reward();const m=P(sc,cyl,'#ffd23f',.6,.12,.6,e.x,.4,e.z);m.val=e.val*(dbl||blood&&night?2:1);coins.push(m);return false});
+const hx=e?e.x:co?co.position.x:p.bx,hz=e?e.z:co?co.position.z:p.bz+2,d=H(hx-g.x,hz-g.z);if(d>(e?1.3:.3)){g.x+=(hx-g.x)/d*4*dt;g.z+=(hz-g.z)/d*4*dt;a.rotation.y=Math.atan2(hx-g.x,hz-g.z)}else if(e&&a.cd<0){a.cd=.8;hurt(e,st_(p,'d'),'Verteidiger')}}}
+Z=Z.filter(e=>{if(e.hp>0)return true;sc.remove(e.g);kills++;tally[e.by]=(tally[e.by]||0)+1;if(e.king){kingDead=true;ach('Königsbezwinger');say('👑 Du hast gewonnen! Endlos geht es weiter')}else if(e.boss)reward();const m=P(sc,cyl,'#ffd23f',.6,.12,.6,e.x,.4,e.z);m.val=e.val*(dbl||blood&&night?2:1);coins.push(m);return false});
 coins=coins.filter(c=>{c.rotation.y+=dt*4;const d=H(me.x-c.position.x,me.z-c.position.z);if(d<5){c.position.x+=(me.x-c.position.x)*dt*8;c.position.z+=(me.z-c.position.z)*dt*8}if(d<.8||pads.some(p=>p.ally.some(a=>H(a.position.x-c.position.x,a.position.z-c.position.z)<1))){coin+=c.val;sc.remove(c);return false}return true});
 fx=fx.filter(f=>(f.life-=dt)>0||(sc.remove(f),false));
 const on=pads.find(p=>H(me.x-p.x,me.z-p.z)<2.6)||null;if(on!==stood){stood=on;open_(on)}
 if(me.hp<=0){if(surv)surv.follow=false;me.hp=100;me.x=0;me.z=9;coin=Math.floor(coin*.7)}
 hudT-=dt;if(hudT<0){hudT=.2;const c=pads[0];afford();
-$('hud').innerHTML=`<b class="t">🪙 ${coin}</b><br>Burg ${Math.ceil(c.hp)}<div class="bar"><i style="width:${100*c.hp/c.max}%"></i></div>Du ${Math.ceil(me.hp)}<div class="bar"><i style="width:${me.hp}%"></i></div>${night?(blood?'🩸 Blutmond':'🌙 Nacht'):'☀️ Tag'} ${day}: ${pt|0} s<br>${night?'Angriff':'Nächster Angriff'} aus ${DIR[from]} ${arrow(...spawns[from])}${surv&&!surv.follow?'<br>Hilferuf '+arrow(surv.g.position.x,surv.g.position.z):''}${chests[0]?'<br>Truhe '+arrow(chests[0].position.x,chests[0].position.z):''}${noteT>0?'<br><b>'+note+'</b>':''}${Z.some(e=>e.boss)?'<br><b>Boss im Anmarsch!</b>':''}`}}
+$('hud').innerHTML=`<b class="t">🪙 ${coin}</b> 🪵${wood} 🪨${stone}<br>${WET[weather]}<br>Burg ${Math.ceil(c.hp)}<div class="bar"><i style="width:${100*c.hp/c.max}%"></i></div>Du ${Math.ceil(me.hp)}<div class="bar"><i style="width:${me.hp}%"></i></div>${night?(blood?'🩸 Blutmond':'🌙 Nacht'):'☀️ Tag'} ${day}: ${pt|0} s<br>${night?'Angriff':'Nächster Angriff'} aus ${DIR[from]} ${arrow(...spawns[from])}${surv&&!surv.follow?'<br>Hilferuf '+arrow(surv.g.position.x,surv.g.position.z):''}${chests[0]?'<br>Truhe '+arrow(chests[0].position.x,chests[0].position.z):''}${noteT>0?'<br><b>'+note+'</b>':''}${Z.some(e=>e.boss)?'<br><b>Boss im Anmarsch!</b>':''}`}}
 reset();let last=0;
 ren.setAnimationLoop(n=>{const dt=Math.min(.05,(n-last)/1000);last=n;if(state=='run')step(dt);cam.position.set(me.x+40,48,me.z+40);cam.lookAt(me.x,0,me.z);ren.render(sc,cam);cam.updateMatrixWorld();labels()});
 </script></body></html>

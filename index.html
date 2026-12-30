@@ -181,6 +181,7 @@
 
   var bz = best('zombie_nights');
   document.getElementById('best-zombie').textContent = bz ? 'Rekord: ' + bz + ' Nächte' : '';
+  try{ var n = JSON.parse(localStorage.getItem('zombie_ach') || '[]').length; if(n) document.getElementById('best-zombie').textContent += ' · ' + n + ' von 5 Erfolgen'; }catch(e){};
 
   // Offline-Funktion
   var st = document.getElementById('status');
