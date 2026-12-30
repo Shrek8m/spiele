@@ -140,6 +140,18 @@
     <div class="play">›</div>
   </a>
 
+  <a class="game" href="zombieburg.html">
+    <div class="ico">
+      <svg viewBox="0 0 48 48"><rect x="10" y="12" width="28" height="26" rx="6" fill="#7fae5a"/><circle cx="18" cy="23" r="4" fill="#0a0b1e"/><circle cx="31" cy="23" r="3" fill="#0a0b1e"/><path d="M16 32 H32" stroke="#0a0b1e" stroke-width="3" stroke-dasharray="4 2"/><circle cx="38" cy="39" r="6" fill="#ffc857"/></svg>
+    </div>
+    <div class="txt">
+      <b>Zombieburg</b>
+      <span>Lauf durch den Wald, sammle Münzen und baue deine Burg gegen Zombies aus.</span>
+      <span class="best" id="best-zombie"></span>
+    </div>
+    <div class="play">›</div>
+  </a>
+
   <div class="game soon">
     <div class="ico">
       <svg viewBox="0 0 48 48"><rect x="6" y="8" width="10" height="6" rx="2" fill="#ff4d8d"/><rect x="19" y="8" width="10" height="6" rx="2" fill="#ffc857"/><rect x="32" y="8" width="10" height="6" rx="2" fill="#5de0e6"/><circle cx="24" cy="30" r="3" fill="#f4f1ff"/><rect x="15" y="40" width="18" height="4" rx="2" fill="#f4f1ff"/></svg>
@@ -166,6 +178,9 @@
   document.getElementById('best-flotte').textContent = bf ? 'Rekord: ' + bf : '';
   var bb = best('burg_best');
   document.getElementById('best-burg').textContent = bb ? 'Rekord: Runde ' + bb : '';
+
+  var bz = best('zombie_best');
+  document.getElementById('best-zombie').textContent = bz ? 'Bestzeit: ' + bz + ' s' : '';
 
   // Offline-Funktion
   var st = document.getElementById('status');
