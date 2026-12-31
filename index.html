@@ -199,6 +199,16 @@
     <div class="play">›</div>
   </a>
 
+  <a class="game" href="angeln.html">
+    <div class="ico" style="font-size:40px">🎣</div>
+    <div class="txt">
+      <b>Angelsee</b>
+      <span>Wirf die Angel aus, fange seltene Fische, rüste auf.</span>
+      <span class="best" id="best-angel"></span>
+    </div>
+    <div class="play">›</div>
+  </a>
+
   <div class="status" id="status"></div>
 </main>
 
@@ -232,6 +242,9 @@
 
   var bg = best('gleise_best');
   document.getElementById('best-gleise').textContent = bg ? 'Rekord: ' + bg : '';
+
+  var bf2 = best('angel_best');
+  document.getElementById('best-angel').textContent = bf2 ? 'Fangbuch: ' + bf2 + ' von 15' : '';
 
   // Offline-Funktion
   var st = document.getElementById('status');

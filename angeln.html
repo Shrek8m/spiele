@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Angelsee</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#0c2233;color:#fff6e3;font-family:ui-rounded,-apple-system,system-ui,sans-serif}
+body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{display:flex;align-items:center;gap:8px;padding:8px 12px}
+header a{color:#fff6e3;text-decoration:none;font-size:1.6rem;padding:0 8px}
+header b{flex:1;color:#ffc857;font-size:1.15rem}
+button{font:inherit;font-weight:750;border:0;border-radius:14px;background:#1d4257;color:#fff6e3;padding:10px 14px;touch-action:none}
+button:disabled{opacity:.4}
+canvas{flex:1;width:100%;min-height:0;display:block}
+footer{padding:10px 14px 14px}
+#msg{min-height:2.7em;text-align:center;line-height:1.35}
+.bar{height:14px;background:#163447;border-radius:7px;overflow:hidden;margin:4px 0}
+.bar i{display:block;height:100%;width:0}
+small{color:#a9c4cc}
+#act{width:100%;height:76px;font-size:1.4rem;background:#ff7a59;color:#2a0d05;margin-top:6px}
+#sheet{position:fixed;inset:0;background:#0c2233;overflow-y:auto;padding:calc(env(safe-area-inset-top) + 14px) 14px 30px;display:none}
+.row{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid #2b5066}
+.row div{flex:1}
+</style>
+</head>
+<body>
+<header><a href="index.html" aria-label="Zurück">‹</a><b id="coins"></b><button id="shop">Ausrüstung</button><button id="book">Fangbuch</button></header>
+<canvas id="c"></canvas>
+<footer>
+<div id="msg"></div>
+<div id="fight" hidden>
+<small>Fisch einholen</small><div class="bar"><i id="pg" style="background:#7bed9f"></i></div>
+<small>Schnurspannung</small><div class="bar"><i id="tn"></i></div>
+</div>
+<button id="act">Halten zum Auswerfen</button>
+</footer>
+<div id="sheet"></div>
+<script>
+const $=id=>document.getElementById(id), cv=$('c'), g=cv.getContext('2d'), act=$('act');
+const ZONES=['Ufer','Seerosen','Freiwasser','Tiefe','Abgrund'];
+const NAMES=[['Rotauge','Flussbarsch','Goldschleie'],['Karpfen','Hecht','Koi'],['Forelle','Zander','Regenbogenlachs'],['Aal','Wels','Urzeit-Stör'],['Laternenfisch','Mondfisch','Seedrache']];
+const COL=['#c9d6df','#5de0e6','#ffc857'], RAR=['häufig','selten','legendär'];
+const GEAR=[['rod','Rute','Spannung steigt langsamer'],['reel','Rolle','Du holst schneller ein'],['line','Schnur','Erreicht tiefere Zonen'],['bait','Köder','Mehr seltene Fische, schnellere Bisse']];
+const COST=[40,120,320,800];
+let S={coins:0,rod:0,reel:0,line:0,bait:0,caught:{}};
+try{Object.assign(S,JSON.parse(localStorage.getItem('angel_save_v1'))||{})}catch(e){}
+function save(){try{localStorage.setItem('angel_save_v1',JSON.stringify(S));localStorage.setItem('angel_best',Object.keys(S.caught).length)}catch(e){}}
+let st='idle',t=0,power=0,hold=false,wait=0,fish=null,prog=0,ten=0,surge=0,next=0,dist=.3,W,H,last=0;
+
+function say(h){$('msg').innerHTML=h}
+function hud(){$('coins').textContent=S.coins+' Münzen'}
+function set(s){st=s;t=0;$('fight').hidden=s!=='fight';
+ act.textContent={idle:'Halten zum Auswerfen',charge:'Loslassen!',wait:'Warten … (tippen: einholen)',bite:'Anschlagen!',fight:'Halten zum Einholen'}[s];
+ $('shop').disabled=$('book').disabled=s!=='idle'}
+function pick(){
+ const max=Math.min(4,S.line+1), z=Math.min(max,Math.floor(power*(max+1)));
+ const w=[70,25,5*(1+S.bait*.6)];let r=Math.random()*(w[0]+w[1]+w[2]),k=0;
+ while(r>w[k])r-=w[k++];
+ const size=.8+Math.random()*.5;
+ return{z,k,size,name:NAMES[z][k],s:1+z*.8+k*.9,value:Math.round([6,14,30,60,120][z]*[1,2.5,8][k]*size),cm:Math.round((18+z*22+k*15)*size)}}
+function down(e){e.preventDefault();hold=true;
+ if(st==='idle'){power=0;set('charge');say('Je weiter du wirfst, desto tiefer die Zone.')}
+ else if(st==='wait'){set('idle');say('Angel eingeholt.')}
+ else if(st==='bite'){prog=.3;ten=.2;surge=0;next=1.5;set('fight');say('Halten zum Einholen, loslassen bevor die Schnur reißt.')}}
+function up(){hold=false;
+ if(st==='charge'){fish=pick();dist=.2+power*.7;wait=(1.5+Math.random()*3.5)/(1+S.bait*.2);set('wait');say('Ausgeworfen: '+ZONES[fish.z])}}
+act.addEventListener('pointerdown',e=>{act.setPointerCapture(e.pointerId);down(e)});
+act.addEventListener('pointerup',up);act.addEventListener('pointercancel',up);
+
+function lose(m){set('idle');hold=false;say(m)}
+function land(){
+ const f=fish,neu=!S.caught[f.name];
+ S.coins+=f.value;S.caught[f.name]=Math.max(f.cm,S.caught[f.name]||0);save();hud();set('idle');hold=false;
+ say(`<b style="color:${COL[f.k]}">${f.name}</b> (${RAR[f.k]}), ${f.cm} cm, +${f.value} Münzen${neu?'<br>Neu im Fangbuch!':''}`)}
+function step(dt){
+ t+=dt;
+ if(st==='charge')power=1-Math.abs((t*.8)%2-1);
+ if(st==='wait'&&t>wait){set('bite');say('<b>❗ Biss!</b>');if(navigator.vibrate)navigator.vibrate(120)}
+ if(st==='bite'&&t>1.1)lose('Zu spät, der Fisch ist weg.');
+ if(st==='fight'){
+  next-=dt;surge-=dt;
+  if(next<0){surge=.7+fish.s*.08;next=2+Math.random()*2.5}
+  const wild=surge>0;
+  if(hold){ten+=.22*(1+fish.s*.22)/(1+S.rod*.3)*(wild?2.4:1)*dt;prog+=.17*(1+S.reel*.25)/(1+fish.s*.18)*(wild?.3:1)*dt}
+  else{ten-=.7*dt;prog-=.018*fish.s*(wild?1.6:1)*dt}
+  ten=Math.max(0,ten);
+  say(wild?'<b style="color:#ff7a59">Der Fisch zieht! Kurz loslassen.</b>':'Halten zum Einholen.');
+  $('pg').style.width=Math.min(100,prog*100)+'%';
+  $('tn').style.width=Math.min(100,ten*100)+'%';
+  $('tn').style.background=ten>.75?'#ff4d5e':'#ffc857';
+  if(ten>=1)lose('Die Schnur ist gerissen!');else if(prog<=0)lose('Der Fisch ist entkommen.');else if(prog>=1)land()}}
+function oval(x,y,a,b,c){g.fillStyle=c;g.beginPath();g.ellipse(x,y,a,b,0,0,7);g.fill()}
+function fishShape(x,y,s,c,d){oval(x,y,s,s*.45,c);g.beginPath();g.moveTo(x-d*s*.8,y);g.lineTo(x-d*s*1.6,y-s*.5);g.lineTo(x-d*s*1.6,y+s*.5);g.fill();oval(x+d*s*.55,y-s*.1,2,2,'#0c2233')}
+function draw(now){
+ const top=H*.28;
+ let gr=g.createLinearGradient(0,0,0,top);gr.addColorStop(0,'#35507a');gr.addColorStop(1,'#f4a878');g.fillStyle=gr;g.fillRect(0,0,W,top);
+ oval(W*.78,top*.75,22,22,'#ffe3a3');
+ const zh=(H-top)/5;
+ ['#2b7f8c','#206674','#184f61','#113a4e','#0b283a'].forEach((c,i)=>{g.fillStyle=c;g.fillRect(0,top+i*zh,W,zh+1);
+  g.fillStyle=i<=Math.min(4,S.line+1)?'#cfe8e4':'#64828e';g.font='13px system-ui';g.textAlign='right';g.fillText(ZONES[i],W-10,top+i*zh+18)});
+ for(let i=0;i<8;i++){const d=i%2?1:-1,x=((now*.02*d*(1+i%3)+i*97)%(W+60)+W+60)%(W+60)-30;
+  fishShape(x,top+zh*(i%5)+zh*.6,7+i%5*2,'rgba(0,15,25,.35)',d)}
+ g.fillStyle='#7a4a2e';g.beginPath();g.moveTo(8,top-10);g.lineTo(96,top-10);g.lineTo(80,top+10);g.lineTo(22,top+10);g.fill();
+ oval(48,top-42,9,9,'#f1c7a0');g.fillStyle='#ff7a59';g.fillRect(39,top-33,18,24);
+ g.strokeStyle='#2a1a10';g.lineWidth=3;g.beginPath();g.moveTo(54,top-22);g.lineTo(108,top-60);g.stroke();
+ if(st!=='idle'&&st!=='charge'){
+  let x=W*dist,y=top+(fish.z+.55)*zh;
+  if(st==='fight'){x=110+(x-110)*(1-prog*.8)+Math.sin(now*.012)*(surge>0?18:5);y=top+20+(y-top-20)*(1-prog*.8)}
+  g.strokeStyle='#fff9';g.lineWidth=1;g.beginPath();g.moveTo(108,top-60);g.quadraticCurveTo(x,top-40,x,top);g.lineTo(x,y);g.stroke();
+  oval(x,top+(st==='bite'?7:Math.sin(now*.005)*2),6,6,'#ff4d5e');
+  if(st==='fight')fishShape(x,y,14+fish.z*3,COL[fish.k],1);else oval(x,y,3,3,'#ffc857')}
+ if(st==='charge'){g.fillStyle='#0008';g.fillRect(20,16,W-40,14);g.fillStyle='#ffc857';g.fillRect(20,16,(W-40)*power,14)}}
+function sheet(html){$('sheet').innerHTML='<button data-x>Schließen</button>'+html;$('sheet').style.display='block'}
+function shop(){sheet(`<h2>Ausrüstung</h2><p>${S.coins} Münzen</p>`+GEAR.map(([k,n,d])=>`<div class="row"><div><b>${n}</b> Stufe ${S[k]+1}/5<br><small>${d}</small></div><button data-buy="${k}" ${S[k]>=4||S.coins<COST[S[k]]?'disabled':''}>${S[k]>=4?'Maximal':COST[S[k]]+' Münzen'}</button></div>`).join(''))}
+$('shop').onclick=shop;
+$('book').onclick=()=>sheet(`<h2>Fangbuch ${Object.keys(S.caught).length}/15</h2>`+NAMES.map((a,z)=>a.map((n,k)=>`<div class="row"><div><b style="color:${COL[k]}">${S.caught[n]?n:'???'}</b><br><small>${ZONES[z]}, ${RAR[k]}</small></div>${S.caught[n]?S.caught[n]+' cm':''}</div>`).join('')).join(''));
+$('sheet').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+ if('x' in b.dataset)$('sheet').style.display='none';
+ else{const k=b.dataset.buy;S.coins-=COST[S[k]];S[k]++;save();hud();shop()}};
+function size(){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;W=r.width;H=r.height;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0)}
+function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;
+ if(Math.abs(cv.clientHeight-H)>1||Math.abs(cv.clientWidth-W)>1)size();
+ step(dt);draw(now);requestAnimationFrame(loop)}
+hud();set('idle');say('Fang alle 15 Fische und verbessere deine Ausrüstung.');size();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
