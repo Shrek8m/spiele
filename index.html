@@ -170,6 +170,25 @@
     <div class="play">›</div>
   </a>
 
+  <a class="game" href="runner.html">
+    <div class="ico" style="font-size:40px">🏃</div>
+    <div class="txt">
+      <b>Dachläufer</b>
+      <span>Springe, rutsche, sammle Münzen.</span>
+      <span class="best" id="best-runner"></span>
+    </div>
+    <div class="play">›</div>
+  </a>
+
+  <a class="game" href="zombieburg.html">
+    <div class="ico" style="font-size:40px">🧟</div>
+    <div class="txt">
+      <b>Zombieburg</b>
+      <span>Verteidige deine Burg gegen Zombies.</span>
+    </div>
+    <div class="play">›</div>
+  </a>
+
   <div class="status" id="status"></div>
 </main>
 
@@ -197,6 +216,9 @@
 
   var bd = best('dungeon_done');
   document.getElementById('best-dungeon').textContent = bd ? 'Rekord: ' + bd + ' von 5 Dungeons' : '';
+
+  var br = best('runner_best');
+  document.getElementById('best-runner').textContent = br ? 'Rekord: ' + br : '';
 
   // Offline-Funktion
   var st = document.getElementById('status');

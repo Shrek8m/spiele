@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Dachläufer</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#0a0b1e;touch-action:none;
+    -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}
+  canvas{display:block;width:100%;height:100%;}
+  a{position:fixed;left:14px;top:calc(env(safe-area-inset-top,0px) + 12px);color:#5de0e6;
+    font:700 16px system-ui;text-decoration:none;padding:8px 12px;background:#151736;border-radius:12px;}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<a href="index.html">‹ Spielhalle</a>
+<script>
+var c=document.getElementById('c'),x=c.getContext('2d');
+var W,H,G,px,p,obs,coins,speed,dist,score,state='start',next,last,startY,overAt=0;
+var best=0;try{best=parseInt(localStorage.getItem('runner_best'))||0;}catch(e){}
+
+function size(){
+  var d=window.devicePixelRatio||1;
+  W=innerWidth;H=innerHeight;c.width=W*d;c.height=H*d;x.setTransform(d,0,0,d,0,0);
+  G=H*0.72;px=W*0.18;
+  if(p){p.y=G;p.vy=0;p.jumps=0;}
+}
+addEventListener('resize',size);size();
+
+function reset(){
+  p={y:G,vy:0,jumps:0,slide:0};obs=[];coins=[];
+  speed=300;dist=0;score=0;next=1;state='run';
+}
+function jump(){
+  if(p.jumps<2){p.vy=p.jumps?-640:-760;p.jumps++;p.slide=0;}
+}
+function slide(){
+  p.slide=0.65;
+  if(p.y<G)p.vy=900;
+}
+addEventListener('pointerdown',function(e){
+  if(e.target.tagName==='A')return;
+  startY=e.clientY;
+  if(state!=='run'){if(performance.now()-overAt>600){reset();}startY=null;return;}
+});
+addEventListener('pointermove',function(e){
+  if(state==='run'&&startY!=null&&e.clientY-startY>30){slide();startY=null;}
+});
+addEventListener('pointerup',function(){
+  if(state==='run'&&startY!=null)jump();
+  startY=null;
+});
+addEventListener('keydown',function(e){
+  if(state!=='run'){reset();return;}
+  if(e.code==='Space'||e.code==='ArrowUp')jump();
+  if(e.code==='ArrowDown')slide();
+});
+
+function spawn(){
+  var r=Math.random(),o;
+  if(r<0.45)o={x:W+20,w:30,y:G-42,h:42};            // Kiste: springen
+  else if(r<0.65)o={x:W+20,w:36,y:G-95,h:95};        // Turm: Doppelsprung
+  else o={x:W+20,w:80,y:G-150,h:120};                // Schranke: rutschen
+  o.low=r>=0.65;obs.push(o);
+  if(Math.random()<0.6){
+    var cy=o.low?G-18:o.y-55;
+    for(var i=0;i<3;i++)coins.push({x:o.x+o.w/2-35+i*35,y:cy});
+  }
+  next=(0.95+Math.random()*0.8)*Math.max(0.8,1-dist/20000);
+}
+
+function update(dt){
+  speed=Math.min(720,speed+7*dt);
+  dist+=speed*dt/30;
+  next-=dt;if(next<=0)spawn();
+  p.vy+=2200*dt;p.y+=p.vy*dt;
+  if(p.y>=G){p.y=G;p.vy=0;p.jumps=0;}
+  if(p.slide>0)p.slide-=dt;
+  var h=p.slide>0?24:52,top=p.y-h;
+  obs.forEach(function(o){
+    o.x-=speed*dt;
+    if(px+13>o.x&&px-13<o.x+o.w&&p.y>o.y+4&&top<o.y+o.h-4)end();
+  });
+  coins.forEach(function(k){
+    k.x-=speed*dt;
+    if(Math.abs(k.x-px)<24&&k.y>top-14&&k.y<p.y+14){k.got=true;score+=10;}
+  });
+  obs=obs.filter(function(o){return o.x+o.w>0;});
+  coins=coins.filter(function(k){return !k.got&&k.x>-20;});
+}
+
+function total(){return Math.floor(dist)+score;}
+function end(){
+  if(state!=='run')return;
+  state='over';overAt=performance.now();
+  if(total()>best){best=total();try{localStorage.setItem('runner_best',best);}catch(e){}}
+}
+
+function text(t,y,s,col){
+  x.fillStyle=col;x.font='800 '+s+'px system-ui';x.textAlign='center';x.fillText(t,W/2,y);
+}
+function draw(){
+  x.fillStyle='#0a0b1e';x.fillRect(0,0,W,H);
+  var d=dist||0;
+  x.fillStyle='#ffc857';x.beginPath();x.arc(W*0.8,H*0.2,28,0,7);x.fill();
+  x.fillStyle='#151736';
+  for(var i=0;i<10;i++){
+    var bx=((i*97-d*3)%(W+100)+W+100)%(W+100)-80,bh=80+(i*53)%140;
+    x.fillRect(bx,G-bh,70,bh);
+  }
+  x.fillStyle='#2a2d5c';x.fillRect(0,G,W,H-G);
+  x.fillStyle='#5de0e6';x.fillRect(0,G,W,4);
+  if(obs){
+    obs.forEach(function(o){
+      x.fillStyle=o.low?'#ffc857':'#ff4d8d';x.fillRect(o.x,o.y,o.w,o.h);
+    });
+    x.fillStyle='#ffc857';
+    coins.forEach(function(k){x.beginPath();x.arc(k.x,k.y,8,0,7);x.fill();});
+    var h=p.slide>0?24:52;
+    x.fillStyle='#f4f1ff';x.fillRect(px-13,p.y-h,26,h);
+    x.fillStyle='#ff4d8d';x.fillRect(px-13,p.y-h+10,26,6);
+    x.fillRect(px-30,p.y-h+10+Math.sin(d)*3,17,5);
+    text(total(),H*0.14,40,'#f4f1ff');
+  }
+  if(state==='start'){
+    text('Dachläufer',H*0.32,42,'#f4f1ff');
+    text('Tippen: springen (2x möglich)',H*0.42,18,'#5de0e6');
+    text('Nach unten wischen: rutschen',H*0.47,18,'#5de0e6');
+    text('Tippe zum Starten',H*0.85,20,'#f4f1ff');
+  }
+  if(state==='over'){
+    text('Erwischt!',H*0.32,42,'#ff4d8d');
+    text('Rekord: '+best,H*0.4,22,'#ffc857');
+    text('Tippe für neuen Versuch',H*0.85,20,'#f4f1ff');
+  }
+}
+function loop(t){
+  var dt=Math.min(0.033,(t-(last||t))/1000);last=t;
+  if(state==='run')update(dt);
+  draw();requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
