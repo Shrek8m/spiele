@@ -160,6 +160,16 @@
     <div class="play">›</div>
   </a>
 
+  <a class="game" href="dungeon.html">
+    <div class="ico" style="font-size:40px">🐉</div>
+    <div class="txt">
+      <b>Drachenkerker</b>
+      <span>Kämpfe dich durch 15 Räume und besiege den Drachen.</span>
+      <span class="best" id="best-dungeon"></span>
+    </div>
+    <div class="play">›</div>
+  </a>
+
   <div class="status" id="status"></div>
 </main>
 
@@ -184,6 +194,9 @@
 
   var bm = best('minen_best');
   document.getElementById('best-minen').textContent = bm ? 'Rekord: ' + bm + ' m' : '';
+
+  var bd = best('dungeon_best');
+  document.getElementById('best-dungeon').textContent = bd ? 'Rekord: ' + bd + ' Räume' : '';
 
   // Offline-Funktion
   var st = document.getElementById('status');
