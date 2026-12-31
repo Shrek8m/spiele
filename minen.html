@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Minen-Abenteuer</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#24150f;color:#fff3dc;font-family:ui-rounded,-apple-system,system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{display:flex;gap:8px;align-items:center;padding:8px 10px;font-weight:700;font-size:14px}
+header span{flex:1;text-align:center}
+a,button{font:inherit;color:inherit;background:#4a2e20;border:1px solid #8a6040;border-radius:12px;min-height:46px;padding:8px 14px;text-decoration:none;touch-action:manipulation}
+a{display:flex;align-items:center}
+#bar{height:10px;margin:0 10px 6px;background:#4a2e20;border-radius:5px}#fuel{height:100%;background:#ffb020;border-radius:5px}
+#wrap{flex:1;min-height:0;position:relative}canvas{width:100%;height:100%;touch-action:none;display:block}
+#shop{position:absolute;left:10px;right:10px;bottom:10px;max-width:420px;margin:auto;background:#2f1c13f2;border:2px solid #ffc857;border-radius:16px;padding:10px;display:none}
+#shop button{width:100%;margin-top:6px;display:flex;justify-content:space-between;text-align:left}
+button:disabled{opacity:.45}
+#msg{position:absolute;top:8px;left:10px;right:10px;text-align:center;font-weight:700;text-shadow:0 1px 3px #000;pointer-events:none}
+</style></head><body>
+<header><a href="index.html" aria-label="Zurück">←</a><span id="info"></span><button id="sb">Laden</button></header>
+<div id="bar"><div id="fuel"></div></div>
+<div id="wrap"><canvas id="c"></canvas><div id="msg"></div><div id="shop"></div></div>
+<script>
+var $=function(i){return document.getElementById(i)},cv=$('c'),g=cv.getContext('2d');
+var W=9,D=101,SKY=2;
+/* 0 leer, 1 Erde, 2 Stein, 3 Kohle, 4 Eisen, 5 Gold, 6 Rubin, 7 Diamant, 8 Lava, 9 Krone */
+var COL=['#1a0e09','#8a5533','#6d6a68','#222','#d9d4cf','#ffc83d','#ff3d68','#6ff0ff','#ff6a00','#ffe34d'];
+var VAL=[0,0,0,10,25,60,140,320,0,5000];
+var UP={drill:['Bohrer',150],tank:['Tank',100],cargo:['Laderaum',120],hull:['Hitzeschild',300]};
+var S;
+function cell(y){
+  var r=Math.random();
+  if(r<Math.min(.04,y/1500)&&y>25)return 8;
+  r=Math.random();
+  if(y>60&&r<.04)return 7;
+  if(y>40&&r<.08)return 6;
+  if(y>22&&r<.13)return 5;
+  if(y>8&&r<.2)return 4;
+  if(r<.28)return 3;
+  return Math.random()<Math.min(.35,y/200)?2:1;
+}
+function world(){
+  var m=[];
+  for(var y=0;y<D;y++){m[y]=[];for(var x=0;x<W;x++)m[y][x]=y<SKY?0:cell(y-SKY+1)}
+  m[D-1][4]=9;return m;
+}
+function fresh(){return{m:world(),x:4,y:SKY-1,money:0,load:0,loot:0,fuel:60,l:{drill:1,tank:1,cargo:1,hull:1},best:0,won:false}}
+try{S=JSON.parse(localStorage.getItem('minen_save'))}catch(e){}
+if(!S||!S.m)S=fresh();
+function save(){try{localStorage.setItem('minen_save',JSON.stringify(S));localStorage.setItem('minen_best',S.best)}catch(e){}}
+function tank(){return 60+(S.l.tank-1)*45}
+function cap(){return 8+(S.l.cargo-1)*6}
+var mt;
+function say(t){$('msg').textContent=t;clearTimeout(mt);mt=setTimeout(function(){$('msg').textContent=''},2200)}
+function home(){return S.y<SKY}
+function arrive(){
+  if(S.loot){say('Verkauft: +'+S.loot+' €');S.money+=S.loot;S.loot=0;S.load=0}
+  S.fuel=tank();
+}
+function rescue(t){
+  S.x=4;S.y=SKY-1;S.loot=0;S.load=0;S.fuel=tank();
+  S.money=Math.floor(S.money*.9);say(t+' Ladung und 10 % Geld verloren.');
+}
+var wait=0;
+function step(dx,dy){
+  var x=S.x+dx,y=S.y+dy;
+  if(x<0||x>=W||y<SKY-1||y>=D)return;
+  var t=S.m[y][x],cost=1,time=110;
+  if(t===2){
+    if(S.l.drill<2){say('Stein: Du brauchst Bohrer Stufe 2.');wait=400;return}
+    cost=3;time=450;
+  }else if(t===8){
+    if(S.l.hull<2){S.m[y][x]=0;rescue('Lava!');save();draw();return}
+    cost=Math.max(2,8-S.l.hull*2);
+  }else if(t>0){cost=2;time=300}
+  wait=Math.max(90,time-(S.l.drill-1)*40);
+  if(t===9){S.won=true;S.money+=VAL[9];say('Du hast die Zwergenkrone gefunden! +5000 €')}
+  else if(VAL[t]){
+    if(S.load<cap()){S.load++;S.loot+=VAL[t]}else say('Laderaum voll!');
+  }
+  S.m[y][x]=0;S.x=x;S.y=y;S.fuel-=cost;
+  S.best=Math.max(S.best,y-SKY+1);
+  if(home())arrive();else if(S.fuel<=0)rescue('Tank leer!');
+  save();draw();
+}
+function price(k){return Math.round(UP[k][1]*Math.pow(2.1,S.l[k]-1))}
+function shop(){
+  var h='<b>Werkstatt · '+S.money+' €</b>';
+  for(var k in UP){var max=S.l[k]>=6,p=price(k);
+    h+='<button data-k="'+k+'"'+(max||S.money<p||!home()?' disabled':'')+'><span>'+UP[k][0]+' Stufe '+S.l[k]+'</span><span>'+(max?'voll':p+' €')+'</span></button>'}
+  if(!home())h+='<p>Kaufen geht nur oben an der Oberfläche.</p>';
+  h+='<button data-k="new">Neue Mine (alles zurücksetzen)</button><button data-k="x">Schließen</button>';
+  $('shop').innerHTML=h;
+}
+var sure=false;
+$('sb').onclick=function(){held=null;sure=false;var s=$('shop');s.style.display=s.style.display==='block'?'none':'block';shop()};
+$('shop').onclick=function(e){
+  var b=e.target.closest('button');if(!b)return;var k=b.dataset.k;
+  if(k==='x'){$('shop').style.display='none';return}
+  if(k==='new'){if(!sure){sure=true;b.textContent='Wirklich? Nochmal tippen';return}var best=S.best;S=fresh();S.best=best}
+  else{S.money-=price(k);S.l[k]++;S.fuel=tank()}
+  sure=false;save();shop();draw();
+};
+var T=40,cam=0,ox=0,oy=0,held=null;
+function draw(){
+  var w=cv.clientWidth,h=cv.clientHeight,d=window.devicePixelRatio||1;
+  cv.width=w*d;cv.height=h*d;g.setTransform(d,0,0,d,0,0);
+  T=Math.min(w/W,60);ox=(w-T*W)/2;
+  cam=Math.max(0,Math.min(D*T-h,(S.y+.5)*T-h*.42));oy=-cam;
+  for(var y=Math.floor(cam/T);y<D&&y*T+oy<h;y++)for(var x=0;x<W;x++){
+    var t=S.m[y][x],px=ox+x*T,py=y*T+oy,dark=y>S.y+3||Math.abs(x-S.x)>4;
+    g.fillStyle=y<SKY?'#7ec8e8':(t===0?COL[0]:(t===2||t===8?COL[t]:COL[1]));g.fillRect(px,py,T+1,T+1);
+    if(y<SKY)continue;
+    if(t>2&&t!==8){g.fillStyle=COL[t];[[.3,.3,.14],[.68,.48,.18],[.36,.72,.11]].forEach(function(p){g.beginPath();g.arc(px+p[0]*T,py+p[1]*T,p[2]*T,0,7);g.fill()})}
+    if(t){g.strokeStyle='#0004';g.strokeRect(px+1,py+1,T-2,T-2)}
+    if(dark&&y>SKY+2){g.fillStyle='#0007';g.fillRect(px,py,T+1,T+1)}
+  }
+  var cx=ox+(S.x+.5)*T,cy=(S.y+.5)*T+oy;
+  g.fillStyle='#ffc857';g.fillRect(cx-T*.34,cy-T*.3,T*.68,T*.46);
+  g.fillStyle='#4fd0d8';g.fillRect(cx-T*.18,cy-T*.22,T*.36,T*.2);
+  g.fillStyle='#ddd';g.beginPath();g.moveTo(cx-T*.22,cy+T*.16);g.lineTo(cx+T*.22,cy+T*.16);g.lineTo(cx,cy+T*.45);g.fill();
+  $('info').innerHTML=S.money+' €, '+Math.max(0,S.y-SKY+1)+' m<br>Ladung '+S.load+'/'+cap();
+  $('fuel').style.width=Math.max(0,S.fuel/tank()*100)+'%';
+}
+/* Finger halten: Richtung relativ zum Bohrer */
+function aim(e){
+  var r=cv.getBoundingClientRect(),dx=e.clientX-r.left-(ox+(S.x+.5)*T),dy=e.clientY-r.top-((S.y+.5)*T+oy);
+  if(Math.hypot(dx,dy)<T*.4)return null;
+  return Math.abs(dx)>Math.abs(dy)?[Math.sign(dx),0]:[0,Math.sign(dy)];
+}
+var pt=null;
+cv.onpointerdown=function(e){e.preventDefault();$('shop').style.display='none';cv.setPointerCapture(e.pointerId);pt=e;held=aim(e);wait=0};
+cv.onpointermove=function(e){if(pt){pt=e;held=aim(e)}};
+cv.onpointerup=cv.onpointercancel=function(){pt=held=null};
+var KEYS={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+onkeydown=function(e){if(KEYS[e.key])step(KEYS[e.key][0],KEYS[e.key][1])};
+setInterval(function(){wait-=30;if(held&&wait<=0){step(held[0],held[1]);if(pt)held=aim(pt)}},30);
+onresize=draw;draw();say('Halte den Finger dorthin, wohin du bohren willst.');
+</script></body></html>
