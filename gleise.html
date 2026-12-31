@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Gleisflitzer</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#0a0b1e;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+canvas{display:block;width:100%;height:100%}
+a{position:fixed;left:14px;top:calc(env(safe-area-inset-top,0px) + 12px);color:#5de0e6;font:700 16px system-ui;text-decoration:none;padding:8px 12px;background:#151736;border-radius:12px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas><a href="index.html">‹ Spielhalle</a>
+<script>
+var c=document.getElementById('c'),x=c.getContext('2d'),W,H;
+function size(){var d=devicePixelRatio||1;W=innerWidth;H=innerHeight;c.width=W*d;c.height=H*d;x.setTransform(d,0,0,d,0,0);}
+addEventListener('resize',size);size();
+var best=0;try{best=parseInt(localStorage.getItem('gleise_best'))||0}catch(e){}
+var R=7,magnet=0,shoes=0,shield=false,safe=0,ICON={magnet:'🧲',shoes:'👟',shield:'🛡️'},floor=0,cam=0,camY=0,state='start',lane,pos,h,vy,roll,items,speed,dist,score,next,last,sx,sy,overAt=0;
+function reset(){magnet=0;shoes=0;shield=false;safe=0;floor=0;cam=0;camY=0;state='run';lane=0;pos=0;h=0;vy=0;roll=0;items=[];speed=28;dist=0;score=0;next=0;}
+reset();state='start';
+
+function act(dir){
+  if(dir==='l')lane=Math.max(-1,lane-1);
+  if(dir==='r')lane=Math.min(1,lane+1);
+  if(dir==='u'&&h<=floor+0.05){vy=shoes>0?16:9;roll=0;}
+  if(dir==='d'){roll=0.7;if(h>floor)vy=-14;}
+}
+addEventListener('pointerdown',function(e){
+  if(e.target.tagName==='A')return;
+  if(state!=='run'){if(performance.now()-overAt>600)reset();sx=null;return;}
+  sx=e.clientX;sy=e.clientY;
+});
+addEventListener('pointermove',function(e){
+  if(sx==null||state!=='run')return;
+  var dx=e.clientX-sx,dy=e.clientY-sy;
+  if(Math.max(Math.abs(dx),Math.abs(dy))<28)return;
+  act(Math.abs(dx)>Math.abs(dy)?(dx<0?'l':'r'):(dy<0?'u':'d'));sx=null;
+});
+addEventListener('pointerup',function(){sx=null});
+addEventListener('keydown',function(e){
+  if(state!=='run'){reset();return;}
+  act({ArrowLeft:'l',ArrowRight:'r',ArrowUp:'u',ArrowDown:'d'}[e.key]);
+});
+
+// Immer mindestens ein Gleis bleibt frei
+function spawn(){
+  var l=[-1,0,1].sort(function(){return Math.random()-0.5});
+  var n=Math.random()<0.45?2:1;
+  for(var i=0;i<n;i++){
+    var t=['zug','huerde','schranke'][Math.floor(Math.random()*3)];
+    var r=t==='zug'&&Math.random()<0.55?R:0;
+    items.push({t:t,l:l[i],z:90,r:r,len:t==='zug'?14+r:1});
+    if(r)for(var m=1;m<7;m++)items.push({t:'muenze',l:l[i],z:90+m*3,len:0,y:Math.min(2,2*m*3/R)+0.5});
+  }
+  for(var k=0;k<4;k++)items.push({t:'muenze',l:l[2],z:90+k*4,len:0,y:0.5});
+  if(Math.random()<0.18)items.push({t:'gadget',g:['magnet','shoes','shield'][Math.floor(Math.random()*3)],l:l[2],z:108,len:0,y:0.6});
+  next=Math.max(0.85,1.4-dist/4000);
+}
+function total(){return Math.floor(dist)+score}
+function end(){
+  if(safe>0)return;
+  if(shield){shield=false;safe=1.2;return;}
+  state='over';overAt=performance.now();
+  if(total()>best){best=total();try{localStorage.setItem('gleise_best',best)}catch(e){}}
+}
+function update(dt){
+  speed=Math.min(60,speed+0.45*dt);dist+=speed*dt/3;
+  next-=dt;if(next<=0)spawn();
+  pos+=(lane-pos)*Math.min(1,dt*16);
+  cam+=(pos*0.8-cam)*Math.min(1,dt*9);
+  camY+=((roll>0&&h<=floor?h*0.65-0.35:h*0.65)-camY)*Math.min(1,dt*10);
+  if(roll>0)roll-=dt;
+  magnet-=dt;shoes-=dt;safe-=dt;
+  floor=0;
+  items.forEach(function(o){
+    o.z-=speed*dt;
+    if(o.t!=='zug'||o.z>0.5||o.z+o.len<-0.3||Math.abs(o.l-pos)>0.55)return;
+    var top=o.r?Math.min(2,Math.max(0,-o.z)*2/o.r):2;
+    if(h>=top-0.6)floor=Math.max(floor,top);else end();
+  });
+  vy-=26*dt;h+=vy*dt;
+  if(h<=floor){h=floor;vy=0;}
+  items.forEach(function(o){
+    if(state==='run'&&magnet>0&&o.t==='muenze'&&o.z<14&&o.z>-1){o.got=true;score+=10;return;}
+    if(state!=='run'||o.t==='zug'||o.z>1||o.z+o.len<-0.5||Math.abs(o.l-pos)>0.55)return;
+    if(o.t==='muenze'){if(Math.abs(h+0.5-o.y)<1){o.got=true;score+=10;}}
+    else if(o.t==='gadget'){
+      if(Math.abs(h+0.5-o.y)>1.2)return;
+      o.got=true;
+      if(o.g==='magnet')magnet=8;else if(o.g==='shoes')shoes=8;else shield=true;
+    }
+    else if((o.t==='huerde'&&h<0.7)||(o.t==='schranke'&&h<2.7&&(roll<=0||h>0.3)))end();
+  });
+  items=items.filter(function(o){return !o.got&&o.z+o.len>-6});
+}
+
+// Perspektive: z = Abstand, l = Gleis, y = Höhe
+function P(l,y,z){
+  var s=8/(8+Math.max(z,-5));
+  return {x:W/2+(l-cam)*W*0.31*s,y:H*0.3+(H*0.5-(y-camY)*W*0.17)*s,s:s};
+}
+function quad(a,b,cc,d,col){
+  x.fillStyle=col;x.beginPath();x.moveTo(a.x,a.y);x.lineTo(b.x,b.y);x.lineTo(cc.x,cc.y);x.lineTo(d.x,d.y);x.fill();
+}
+function box(l,y0,y1,z0,z1,front,top){
+  var a=l-0.42,b=l+0.42;
+  var side=l>cam?a:b;
+  if(Math.abs(l-cam)>0.3)quad(P(side,y0,z0),P(side,y0,z1),P(side,y1,z1),P(side,y1,z0),top);
+  quad(P(a,y1,z0),P(b,y1,z0),P(b,y1,z1),P(a,y1,z1),top);
+  quad(P(a,y0,z0),P(b,y0,z0),P(b,y1,z0),P(a,y1,z0),front);
+}
+// Hürde: niedrig, gelb gestreift, Pfeil hoch. Schranke: hoch auf Pfosten, blau, Pfeil runter.
+function sign(l,y,z,t,col){
+  var p=P(l,y,z),g=Math.max(11,W*0.11*p.s);
+  x.font='900 '+g+'px system-ui';x.textAlign='center';x.lineWidth=g*0.18;x.strokeStyle='#0a0b1e';
+  x.strokeText(t,p.x,p.y);x.fillStyle=col;x.fillText(t,p.x,p.y);
+}
+function stripes(l,y0,y1,z,col){
+  for(var i=0;i<6;i++){var a=l-0.42+i*0.14;
+    quad(P(a,y0,z),P(a+0.14,y0,z),P(a+0.14,y1,z),P(a,y1,z),i%2?'#0a0b1e':col);}
+}
+function barrier(o,z){
+  if(o.t==='huerde'){
+    stripes(o.l,0,0.55,z,'#ffc857');
+    sign(o.l,0.85,z,'▲','#ffc857');
+  }else{
+    [-0.42,0.36].forEach(function(r){
+      quad(P(o.l+r,0,z),P(o.l+r+0.06,0,z),P(o.l+r+0.06,2.8,z),P(o.l+r,2.8,z),'#9a9cc8');
+    });
+    stripes(o.l,0.85,2.8,z,'#5de0e6');
+    sign(o.l,0.35,z,'▼','#5de0e6');
+  }
+}
+function train(o){
+  var end=o.z+o.len;
+  if(end<=-4)return;
+  var z=Math.max(o.z+o.r,-4);
+  if(z<end)box(o.l,0,2,z,end,'#ff4d8d','#a82f62');
+  if(!o.r)return;
+  for(var i=7;i>=0;i--){ // Stufen von hinten nach vorn
+    var z0=o.z+i*o.r/8,z1=z0+o.r/8;
+    if(z0<-4)continue;
+    box(o.l,0,(i+1)*0.25,z0,z1,i%2?'#9a9cc8':'#c9cbea','#f4f1ff');
+  }
+}
+function text(t,y,s,col){x.fillStyle=col;x.font='800 '+s+'px system-ui';x.textAlign='center';x.fillText(t,W/2,y)}
+function draw(){
+  x.fillStyle='#0a0b1e';x.fillRect(0,0,W,H);
+  quad(P(-1.6,0,200),P(1.6,0,200),P(1.6,0,-5),P(-1.6,0,-5),'#1b1e44');
+  var off=(dist*3)%6;
+  for(var z=90-off;z>-5;z-=6)for(var l=-1;l<=1;l++)
+    quad(P(l-0.36,0,z),P(l+0.36,0,z),P(l+0.36,0,z-1),P(l-0.36,0,z-1),'#3a2f4f');
+  for(l=-1;l<=1;l++)[-0.28,0.28].forEach(function(r){
+    quad(P(l+r-0.02,0,200),P(l+r+0.02,0,200),P(l+r+0.02,0,-5),P(l+r-0.02,0,-5),'#9a9cc8');
+  });
+  // Was hinter dem Läufer liegt (oder unter ihm), zuerst zeichnen
+  var all=items.slice().sort(function(a,b){return b.z-a.z});
+  function under(o){return o.z>=0||(o.t==='zug'&&Math.abs(o.l-pos)<0.55);}
+  all.filter(under).forEach(paint);
+  hero();
+  all.filter(function(o){return !under(o)}).forEach(paint);
+  function paint(o){
+    if(o.z>90)return;
+    var z=Math.max(o.z,-4);
+    if(o.t==='zug')train(o);
+    else if(o.t==='gadget'){
+      if(o.z<-4)return;var q=P(o.l,o.y,o.z);
+      x.fillStyle='#f4f1ff';x.beginPath();x.arc(q.x,q.y,W*0.07*q.s,0,7);x.fill();
+      x.font=(W*0.08*q.s)+'px system-ui';x.textAlign='center';x.fillText(ICON[o.g],q.x,q.y+W*0.028*q.s);
+    }
+    else if(o.t!=='muenze'){if(o.z>-2)barrier(o,o.z);}
+    else{if(o.z<-4)return;var p=P(o.l,o.y,o.z);x.fillStyle='#ffc857';x.beginPath();x.arc(p.x,p.y,W*0.035*p.s,0,7);x.fill();}
+  }
+  if(state!=='start')text(total(),H*0.14,40,'#f4f1ff');
+  if(state==='run'){
+    var on=[];
+    if(magnet>0)on.push('🧲 '+Math.ceil(magnet));
+    if(shoes>0)on.push('👟 '+Math.ceil(shoes));
+    if(shield)on.push('🛡️');
+    text(on.join('   '),H*0.19,22,'#f4f1ff');
+  }
+  if(state==='start'){
+    text('Gleisflitzer',H*0.18,40,'#f4f1ff');
+    text('Wischen: links, rechts, hoch, runter',H*0.24,16,'#5de0e6');
+    text('Tippe zum Starten',H*0.93,20,'#f4f1ff');
+  }
+  if(state==='over'){
+    text('Erwischt!',H*0.21,42,'#ff4d8d');
+    text('Rekord: '+best,H*0.26,22,'#ffc857');
+    text('Tippe für neuen Versuch',H*0.93,20,'#f4f1ff');
+  }
+}
+function hero(){
+  if(safe>0&&Math.floor(safe*10)%2)return; // blinkt nach Schild-Treffer
+  var low=roll>0&&h<=floor+0.05,top=low?0.45:1.15;
+  quad(P(pos-0.3,floor,0.8),P(pos+0.3,floor,0.8),P(pos+0.3,floor,-0.3),P(pos-0.3,floor,-0.3),'rgba(0,0,0,.45)');
+  box(pos,h,h+top*0.65,0,0.3,'#7bed9f','#4fae70');
+  var p=P(pos,h+top*0.85,0);
+  x.fillStyle='#f4f1ff';x.beginPath();x.arc(p.x,p.y,W*0.045,0,7);x.fill();
+}
+function loop(t){
+  var dt=Math.min(0.033,(t-(last||t))/1000);last=t;
+  if(state==='run')update(dt);
+  draw();requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

@@ -189,6 +189,16 @@
     <div class="play">›</div>
   </a>
 
+  <a class="game" href="gleise.html">
+    <div class="ico" style="font-size:40px">🚆</div>
+    <div class="txt">
+      <b>Gleisflitzer</b>
+      <span>Weiche Zügen aus und sammle Münzen.</span>
+      <span class="best" id="best-gleise"></span>
+    </div>
+    <div class="play">›</div>
+  </a>
+
   <div class="status" id="status"></div>
 </main>
 
@@ -219,6 +229,9 @@
 
   var br = best('runner_best');
   document.getElementById('best-runner').textContent = br ? 'Rekord: ' + br : '';
+
+  var bg = best('gleise_best');
+  document.getElementById('best-gleise').textContent = bg ? 'Rekord: ' + bg : '';
 
   // Offline-Funktion
   var st = document.getElementById('status');
