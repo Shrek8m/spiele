@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#17231d">
+<title>Stadtleben</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#17231d;color:#f7f3e8;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+header{position:fixed;z-index:5;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 10px);display:flex;gap:8px;align-items:flex-start;pointer-events:none}
+.hud{background:rgba(18,27,23,.92);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:8px 11px;box-shadow:0 8px 24px #0004;backdrop-filter:blur(8px)}
+#status{flex:1;min-width:0}
+#status strong{display:block;font-size:14px}
+#status small{display:block;color:#b9c8be;margin-top:2px}
+.hud-right{display:flex;gap:7px}
+.icon-btn{pointer-events:auto;width:43px;height:43px;border:1px solid rgba(255,255,255,.14);border-radius:13px;background:rgba(18,27,23,.92);color:#fff;font-size:20px;display:grid;place-items:center;padding:0;touch-action:none}
+#money{font-weight:800;color:#ffd36a;font-size:14px}
+#time{color:#dce7df;font-size:12px;margin-top:2px}
+#quest{position:fixed;z-index:5;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 102px);max-width:520px;margin:auto;background:rgba(18,27,23,.94);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:10px 12px;box-shadow:0 10px 28px #0005;pointer-events:none}
+#quest b{display:block;font-size:13px;color:#ffe3a1}
+#quest span{display:block;font-size:12px;line-height:1.35;margin-top:3px;color:#eef5f0}
+#joystick{position:fixed;z-index:6;left:18px;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);width:92px;height:92px;border-radius:50%;background:rgba(18,27,23,.28);border:1px solid rgba(255,255,255,.22);touch-action:none}
+#knob{position:absolute;width:42px;height:42px;left:25px;top:25px;border-radius:50%;background:rgba(255,255,255,.82);box-shadow:0 4px 14px #0007}
+#action{position:fixed;z-index:6;right:18px;bottom:calc(env(safe-area-inset-bottom,0px) + 23px);width:82px;height:82px;border-radius:50%;border:3px solid #fff2;background:#e4b75a;color:#17231d;font-weight:900;font-size:14px;box-shadow:0 8px 24px #0006;touch-action:none}
+#action:disabled{filter:grayscale(.6);opacity:.45}
+.overlay{position:fixed;z-index:20;inset:0;background:#101712f2;display:none;overflow-y:auto;padding:calc(env(safe-area-inset-top,0px) + 18px) 16px 24px}
+.overlay.show{display:block}
+.panel{max-width:520px;margin:auto}
+.overlay h1{font-size:32px;margin:6px 0 4px;letter-spacing:-.03em}
+.overlay .lead{color:#b9c8be;margin:0 0 18px;line-height:1.45}
+.close{float:right}
+.career{display:flex;gap:12px;width:100%;min-height:92px;margin:10px 0;padding:13px;border:1px solid #405147;border-radius:18px;background:#1b2921;color:#f7f3e8;text-align:left;font:inherit;touch-action:none}
+.career:active{transform:scale(.985);border-color:#e4b75a}
+.career .emoji{font-size:38px;width:48px;text-align:center}
+.career b{display:block;font-size:17px}
+.career span{display:block;color:#b9c8be;font-size:12px;margin-top:4px;line-height:1.35}
+.career small{display:block;color:#e4b75a;margin-top:5px;font-weight:800}
+#mapCanvas{width:100%;height:min(55vh,420px);border-radius:18px;border:1px solid #405147;background:#7faa75;touch-action:none}
+.row{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #314139;padding:12px 0}
+.row b{font-size:14px}.row span{color:#b9c8be;font-size:12px}
+.levelbar{height:8px;border-radius:5px;background:#314139;overflow:hidden;margin:8px 0 16px}
+.levelbar i{display:block;height:100%;background:#e4b75a;width:0}
+#toast{position:fixed;z-index:15;left:50%;top:calc(env(safe-area-inset-top,0px) + 86px);transform:translate(-50%,-12px);background:#e4b75a;color:#17231d;border-radius:12px;padding:9px 14px;font-size:13px;font-weight:850;opacity:0;transition:.25s;pointer-events:none;white-space:nowrap}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+button{font-family:inherit}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<header>
+ <div class="hud" id="status"><strong id="jobName">Noch kein Beruf</strong><small id="money">0 €</small><div id="time">08:00</div></div>
+ <div class="hud-right">
+  <button class="icon-btn" id="mapBtn" aria-label="Karte">⌖</button>
+  <button class="icon-btn" id="journalBtn" aria-label="Journal">▤</button>
+  <a class="icon-btn" href="index.html" aria-label="Zurück">‹</a>
+ </div>
+</header>
+<div id="quest"><b id="qTitle"></b><span id="qText"></span></div>
+<div id="joystick"><div id="knob"></div></div>
+<button id="action" disabled>Aktion</button>
+<div id="toast"></div>
+
+<div class="overlay show" id="careerOverlay">
+ <div class="panel">
+  <h1>Wähle deinen Beruf</h1>
+  <p class="lead">Dein Arbeitstag startet in einer lebendigen Kleinstadt. Erfülle Aufträge und baue deinen Beruf aus.</p>
+  <div id="careers"></div>
+ </div>
+</div>
+
+<div class="overlay" id="mapOverlay">
+ <div class="panel">
+  <button class="icon-btn close" id="closeMap">×</button>
+  <h1>Karte</h1>
+  <p class="lead">Lindenstadt und Umgebung</p>
+  <canvas id="mapCanvas"></canvas>
+  <div id="mapLegend" style="margin-top:12px;color:#b9c8be;font-size:12px"></div>
+ </div>
+</div>
+
+<div class="overlay" id="journalOverlay">
+ <div class="panel">
+  <button class="icon-btn close" id="closeJournal">×</button>
+  <h1>Journal</h1>
+  <div class="levelbar"><i id="xpBar"></i></div>
+  <div id="journalStats"></div>
+  <h3 style="margin-top:18px">Auftragsliste</h3>
+  <div id="missionList"></div>
+  <button class="career" id="resetSave" style="min-height:58px;justify-content:center;color:#ffb7a3">Neuen Beruf wählen</button>
+ </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+var cv=document.getElementById('c'),ctx=cv.getContext('2d');
+var W=1800,H=1200,WV=0,HV=0,DPR=1;
+var saveKey='stadtleben_save_v1';
+var careers={
+ farmer:{name:'Landwirt',emoji:'🌾',color:'#7fa94b',spawn:{x:330,y:970},start:'Feldhof',
+  missions:[
+   {title:'Ernte einladen',text:'Lade drei Gemüsekisten auf den Anhänger.',x:330,y:970,type:'pickup',reward:180,xp:25},
+   {title:'Lieferung zum Markt',text:'Bringe die Ernte zum Wochenmarkt.',x:1330,y:350,type:'deliver',reward:260,xp:35},
+   {title:'Traktor tanken',text:'Fahre zum Hof und tanke den Dieseltank.',x:330,y:970,type:'service',reward:220,xp:30}
+  ]},
+ courier:{name:'Paketbotin',emoji:'📦',color:'#dfb15b',spawn:{x:840,y:650},start:'Logistikzentrum',
+  missions:[
+   {title:'Paket abholen',text:'Hole das Paket aus der Annahme.',x:840,y:650,type:'pickup',reward:150,xp:20},
+   {title:'Wohnviertel beliefern',text:'Liefer das Paket bei Familie Keller ab.',x:1480,y:820,type:'deliver',reward:280,xp:35},
+   {title:'Zurück zur Zentrale',text:'Melde die Zustellung in der Zentrale.',x:840,y:650,type:'deliver',reward:170,xp:25}
+  ]},
+ mechanic:{name:'KFZ-Mechatroniker',emoji:'🔧',color:'#64a3bd',spawn:{x:520,y:620},start:'Werkstatt',
+  missions:[
+   {title:'Werkzeug holen',text:'Hole das Diagnosegerät aus der Werkstatt.',x:520,y:620,type:'pickup',reward:160,xp:25},
+   {title:'Fahrzeug prüfen',text:'Untersuche den Wagen am Parkstreifen.',x:1080,y:760,type:'deliver',reward:320,xp:40},
+   {title:'Werkstattbericht',text:'Bring die Unterlagen zurück zur Werkstatt.',x:520,y:620,type:'deliver',reward:190,xp:30}
+  ]},
+ medic:{name:'Notfallsanitäter',emoji:'🚑',color:'#dc6b64',spawn:{x:1120,y:560},start:'Rettungswache',
+  missions:[
+   {title:'Notfallrucksack',text:'Bereite den Rucksack für den Einsatz vor.',x:1120,y:560,type:'pickup',reward:180,xp:25},
+   {title:'Stadtkrankenhaus',text:'Erstversorgung am Haupteingang melden.',x:1320,y:980,type:'deliver',reward:300,xp:40},
+   {title:'Einsatz abschließen',text:'Melde dich wieder auf der Rettungswache.',x:1120,y:560,type:'deliver',reward:220,xp:30}
+  ]}
+};
+var S={career:null,money:0,xp:0,level:1,mission:0,player:{x:900,y:650},time:480};
+try{var old=JSON.parse(localStorage.getItem(saveKey));if(old&&old.career&&careers[old.career])S=Object.assign(S,old)}catch(e){}
+var keys={},joy={x:0,y:0,active:false},camera={x:0,y:0},last=0,toastTimer=0;
+var roads=[{x:0,y:490,w:1800,h:180},{x:780,y:0,w:210,h:1200},{x:0,y:920,w:1800,h:150},{x:400,y:0,w:150,h:1200},{x:0,y:240,w:1800,h:130},{x:1450,y:0,w:180,h:1200}];
+var buildings=[
+ {x:590,y:280,w:160,h:170,name:'Rathaus',color:'#c8a983'},
+ {x:930,y:280,w:220,h:170,name:'Markt',color:'#be9a70'},
+ {x:1260,y:210,w:170,h:200,name:'Supermarkt',color:'#78a58c'},
+ {x:590,y:730,w:170,h:170,name:'Werkstatt',color:'#88918e'},
+ {x:820,y:760,w:220,h:140,name:'Büro',color:'#9daab0'},
+ {x:1040,y:740,w:180,h:160,name:'Rettungswache',color:'#b66f69'},
+ {x:1260,y:760,w:170,h:180,name:'Krankenhaus',color:'#d5d0bd'},
+ {x:1260,y:300,w:170,h:130,name:'Marktplatz',color:'#b79565'},
+ {x:180,y:760,w:180,h:150,name:'Wohnhaus',color:'#a6a06f'},
+ {x:100,y:290,w:210,h:170,name:'Schule',color:'#a47c64'}
+];
+var trees=[];
+for(var i=0;i<95;i++){var rx=(i*137)%1800,ry=(i*263)%1200;if((rx>520&&rx<720)||(rx>900&&rx<1660&&ry>450&&ry<900))continue;trees.push({x:rx,y:ry,s:.75+((i*7)%5)/8})}
+var cars=[
+ {x:60,y:574,dir:1,color:'#507b9a',s:62},
+ {x:750,y:1020,dir:-1,color:'#a94f49',s:58},
+ {x:510,y:295,dir:-1,color:'#d1a84d',s:50},
+ {x:1510,y:1040,dir:1,color:'#d9ded6',s:68}
+];
+
+function resize(){
+ DPR=Math.min(window.devicePixelRatio||1,2);WV=window.innerWidth;HV=window.innerHeight;
+ cv.width=Math.round(WV*DPR);cv.height=Math.round(HV*DPR);ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+window.addEventListener('resize',resize);resize();
+function save(){try{localStorage.setItem(saveKey,JSON.stringify(S));localStorage.setItem('stadtleben_level',S.level)}catch(e){}}
+function toast(t){var el=document.getElementById('toast');el.textContent=t;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),2200)}
+
+function buildCareers(){
+ var box=document.getElementById('careers');box.innerHTML='';
+ Object.keys(careers).forEach(function(k){
+  var c=careers[k],b=document.createElement('button');b.className='career';
+  b.innerHTML='<div class="emoji">'+c.emoji+'</div><div><b>'+c.name+'</b><span>Start: '+c.start+'<br>'+c.missions.length+' Aufträge zum Einstiegsabschluss</span><small>Beruf wählen</small></div>';
+  b.onclick=function(){choose(k)};box.appendChild(b);
+ });
+}
+function choose(k){
+ S={career:k,money:0,xp:0,level:1,mission:0,time:480,player:{x:careers[k].spawn.x,y:careers[k].spawn.y}};
+ save();document.getElementById('careerOverlay').classList.remove('show');toast(careers[k].name+' gestartet');updateHUD();
+}
+buildCareers();
+if(!S.career)document.getElementById('careerOverlay').classList.add('show');
+
+function updateHUD(){
+ var c=careers[S.career];if(!c)return;
+ document.getElementById('jobName').textContent=c.name+' · Stufe '+S.level;
+ document.getElementById('money').textContent=S.money.toLocaleString('de-DE')+' €';
+ var wholeTime=Math.floor(S.time),h=Math.floor(wholeTime/60)%24,m=String(wholeTime%60).padStart(2,'0');
+ document.getElementById('time').textContent=String(h).padStart(2,'0')+':'+m+' Uhr';
+ var mi=c.missions[S.mission],done=S.mission>=c.missions.length;
+ if(done){document.getElementById('qTitle').textContent='Arbeitsabend abgeschlossen';document.getElementById('qText').textContent='Weitere Aufträge sind morgen wieder verfügbar.';document.getElementById('action').disabled=true}
+ else{document.getElementById('qTitle').textContent=(S.mission+1)+'. '+mi.title;document.getElementById('qText').textContent=mi.text;document.getElementById('action').disabled=!near(mi.x,mi.y,70)}
+}
+function near(x,y,r){return Math.hypot(S.player.x-x,S.player.y-y)<r}
+
+window.addEventListener('keydown',e=>{keys[e.key.toLower]=true;if(e.key===' '){e.preventDefault();action()}});
+window.addEventListener('keyup',e=>keys[e.key.toLower]=false);
+var joyEl=document.getElementById('joystick'),knob=document.getElementById('knob');
+function joyMove(e){var t=e.touches?e.touches[0]:e,r=joyEl.getBoundingClientRect();var cx=r.left+r.width/2,cy=r.top+r.height/2,dx=t.clientX-cx,dy=t.clientY-cy,l=Math.hypot(dx,dy),m=28;if(l>m){dx=dx/l*m;dy=dy/l*m}joy.x=dx/m;joy.y=dy/m;knob.style.left=(25+dx)+'px';knob.style.top=(25+dy)+'px'}
+joyEl.addEventListener('pointerdown',function(e){joy.active=true;joyEl.setPointerCapture(e.pointerId);joyMove(e)});
+joyEl.addEventListener('pointermove',function(e){if(joy.active)joyMove(e)});
+function joyOff(){joy.active=false;joy.x=joy.y=0;knob.style.left='25px';knob.style.top='25px'}
+joyEl.addEventListener('pointerup',joyOff);joyEl.addEventListener('pointercancel',joyOff);
+document.getElementById('action').addEventListener('pointerdown',function(e){e.preventDefault();action()});
+
+function action(){
+ if(!S.career)return;
+ var c=careers[S.career],mi=c.missions[S.mission];if(!mi||!near(mi.x,mi.y,70))return;
+ S.money+=mi.reward;S.xp+=mi.xp;
+ var before=S.level;var need=S.level*100;if(S.xp>=need){S.xp-=need;S.level++}
+ S.mission++;S.time+=35;save();updateHUD();
+ toast(mi.reward+' € · '+mi.xp+' XP');
+ if(before<S.level)toast('Stufe '+S.level+' erreicht');
+}
+
+function rectHit(nx,ny){
+ if(nx<25||nx>W-25||ny<25||ny>H-25)return true;
+ for(var i=0;i<buildings.length;i++){var b=buildings[i];if(nx>b.x-18&&nx<b.x+b.w+18&&ny>b.y-18&&ny<b.y+b.h+18)return true}
+ return false;
+}
+function update(dt){
+ if(!S.career)return;
+ var dx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+joy.x;
+ var dy=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0)+joy.y;
+ var l=Math.hypot(dx,dy);if(l>1){dx/=l;dy/=l}
+ var speed=150*(1+Math.min(S.level,5)*.025),nx=S.player.x+dx*speed*dt,ny=S.player.y+dy*speed*dt;
+ if(!rectHit(nx,S.player.y))S.player.x=nx;if(!rectHit(S.player.x,ny))S.player.y=ny;
+ S.time+=dt*.8;if(S.time>=1440)S.time=480;
+ cars.forEach(function(v){v.x+=v.dir*v.s*dt;if(v.x<-100)v.x=W+100;if(v.x>W+100)v.x=-100});
+ camera.x+=(S.player.x-camera.x)*Math.min(1,dt*5);camera.y+=(S.player.y-camera.y)*Math.min(1,dt*5);
+ camera.x=Math.max(WV/2,Math.min(W-WV/2,camera.x));camera.y=Math.max(HV/2,Math.min(H-HV/2,camera.y));
+ updateHUD();
+}
+
+function draw(){
+ ctx.clearRect(0,0,WV,HV);
+ ctx.save();ctx.translate(WV/2-camera.x,HV/2-camera.y);
+ ctx.fillStyle='#77a66d';ctx.fillRect(0,0,W,H);
+ ctx.fillStyle='#668f5b';
+ for(var i=0;i<20;i++){ctx.fillRect((i*179)%W,(i*91)%H,34,34)}
+ ctx.fillStyle='#a9b0a8';
+ roads.forEach(function(r){ctx.fillRect(r.x,r.y,r.w,r.h)});
+ ctx.strokeStyle='#e0d79a';ctx.lineWidth=4;ctx.setLineDash([20,18]);
+ roads.forEach(function(r){if(r.w>r.h){ctx.beginPath();ctx.moveTo(r.x,r.y+r.h/2);ctx.lineTo(r.x+r.w,r.y+r.h/2);ctx.stroke()}else{ctx.beginPath();ctx.moveTo(r.x+r.w/2,r.y);ctx.lineTo(r.x+r.w/2,r.y+r.h);ctx.stroke()}});
+ ctx.setLineDash([]);
+ ctx.fillStyle='#d9c56f';ctx.fillRect(0,1050,W,150);
+ ctx.fillStyle='#91a88e';
+ buildings.forEach(function(b){ctx.fillRect(b.x+8,b.y+10,b.w,b.h);ctx.fillStyle=b.color;ctx.fillRect(b.x,b.y,b.w,b.h);ctx.fillStyle='#5f7068';ctx.fillRect(b.x+b.w*.32,b.y+b.h*.55,b.w*.36,b.h*.45);ctx.fillStyle='#dce9df';ctx.fillRect(b.x+b.w*.35,b.y+b.h*.58,b.w*.30,b.h*.09);ctx.fillStyle='#5c5544';ctx.font='bold 15px system-ui';ctx.textAlign='center';ctx.fillText(b.name,b.x+b.w/2,b.y+b.h*.28);ctx.fillStyle='#91a88e'});
+ trees.forEach(function(t){ctx.fillStyle='#526f46';ctx.beginPath();ctx.arc(t.x+3,t.y+4,15*t.s,0,7);ctx.fill();ctx.fillStyle='#668c50';ctx.beginPath();ctx.arc(t.x,t.y,13*t.s,0,7);ctx.fill()});
+ cars.forEach(function(v){ctx.fillStyle='#4a514d';ctx.fillRect(v.x-10,v.y+v.s*.15,v.s,30);ctx.fillStyle=v.color;ctx.fillRect(v.x,v.y,v.s,24);ctx.fillStyle='#b9d1d6';ctx.fillRect(v.x+(v.dir>0?v.s*.63:6),v.y+4,v.s*.23,12)});
+ drawQuest();
+ drawPlayer();
+ ctx.restore();
+ requestAnimationFrame(loop);
+}
+function drawQuest(){
+ if(!S.career)return;var c=careers[S.career],mi=c.missions[S.mission];if(!mi)return;
+ var pulse=1+Math.sin(performance.now()/180)*.12;
+ ctx.save();ctx.translate(mi.x,mi.y);ctx.scale(pulse,pulse);
+ ctx.fillStyle=c.color;ctx.beginPath();ctx.moveTo(0,-58);ctx.quadraticCurveTo(28,-58,28,-30);ctx.quadraticCurveTo(28,-12,0,8);ctx.quadraticCurveTo(-28,-12,-28,-30);ctx.quadraticCurveTo(-28,-58,0,-58);ctx.fill();
+ ctx.fillStyle='#fff';ctx.font='bold 26px system-ui';ctx.textAlign='center';ctx.fillText('!',0,-24);ctx.restore();
+ ctx.strokeStyle='rgba(255,255,255,.7)';ctx.lineWidth=3;ctx.beginPath();ctx.arc(mi.x,mi.y,42,0,7);ctx.stroke();
+}
+function drawPlayer(){
+ var p=S.player,c=careers[S.career];ctx.save();ctx.translate(p.x,p.y);
+ ctx.fillStyle='#0005';ctx.beginPath();ctx.ellipse(0,18,18,7,0,0,7);ctx.fill();
+ ctx.fillStyle=c?c.color:'#e4b75a';ctx.beginPath();ctx.arc(0,-8,13,0,7);ctx.fill();
+ ctx.fillStyle='#d5a17d';ctx.beginPath();ctx.arc(0,-23,9,0,7);ctx.fill();
+ ctx.fillStyle='#263b31';ctx.fillRect(-10,-15,20,25);ctx.restore();
+}
+function loop(now){var dt=Math.min(.033,(now-last)/1000||0);last=now;update(dt);draw()}
+
+function openMap(){
+ document.getElementById('mapOverlay').classList.add('show');var mc=document.getElementById('mapCanvas'),mctx=mc.getContext('2d'),r=mc.getBoundingClientRect(),d=Math.min(window.devicePixelRatio||1,2);mc.width=r.width*d;mc.height=r.height*d;mctx.setTransform(d,0,0,d,0,0);
+ var mw=mc.width/d,mh=mc.height/d,sx=mw/W,sy=mh/H;mctx.fillStyle='#77a66d';mctx.fillRect(0,0,mw,mh);mctx.fillStyle='#a9b0a8';roads.forEach(function(v){mctx.fillRect(v.x*sx,v.y*sy,v.w*sx,v.h*sy)});
+ buildings.forEach(function(v){mctx.fillStyle='#d0b18a';mctx.fillRect(v.x*sx,v.y*sy,v.w*sx,v.h*sy)});
+ if(S.career){var c=careers[S.career],mi=c.missions[S.mission];if(mi){mctx.fillStyle=c.color;mctx.beginPath();mctx.arc(mi.x*sx,mi.y*sy,7,0,7);mctx.fill();mctx.strokeStyle='#fff';mctx.stroke()}
+ mctx.fillStyle='#263b31';mctx.beginPath();mctx.arc(S.player.x*sx,S.player.y*sy,5,0,7);mctx.fill()}
+ document.getElementById('mapLegend').textContent='● Auftrag   ● Deine Position';
+}
+function openJournal(){
+ var c=careers[S.career];document.getElementById('journalOverlay').classList.add('show');if(!c)return;
+ var need=S.level*100;document.getElementById('xpBar').style.width=Math.min(100,S.xp/need*100)+'%';
+ document.getElementById('journalStats').innerHTML='<div class="row"><b>Beruf</b><span>'+c.name+'</span></div><div class="row"><b>Kontostand</b><span>'+S.money.toLocaleString('de-DE')+' €</span></div><div class="row"><b>Berufsstufe</b><span>'+S.level+'</span></div>';
+ document.getElementById('missionList').innerHTML=c.missions.map(function(m,i){var done=i<S.mission?'✓':'○';return'<div class="row"><b>'+done+' '+m.title+'</b><span>'+m.reward+' €</span></div>'}).join('');
+}
+document.getElementById('mapBtn').onclick=openMap;
+document.getElementById('journalBtn').onclick=openJournal;
+document.getElementById('closeMap').onclick=()=>document.getElementById('mapOverlay').classList.remove('show');
+document.getElementById('closeJournal').onclick=()=>document.getElementById('journalOverlay').classList.remove('show');
+document.getElementById('resetSave').onclick=function(){S={career:null,money:0,xp:0,level:1,mission:0,time:480,player:{x:900,y:650}};save();document.getElementById('journalOverlay').classList.remove('show');document.getElementById('careerOverlay').classList.add('show')};
+
+updateHUD();requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

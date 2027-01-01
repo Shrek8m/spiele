@@ -229,6 +229,16 @@
     <div class="play">›</div>
   </a>
 
+  <a class="game" href="stadtleben.html">
+    <div class="ico" style="font-size:40px">🏙️</div>
+    <div class="txt">
+      <b>Stadtleben</b>
+      <span>Wähle einen Beruf, erfülle Aufträge und erkunde die offene Stadt.</span>
+      <span class="best" id="best-stadtleben"></span>
+    </div>
+    <div class="play">›</div>
+  </a>
+
   <a class="game" href="igel.html">
     <div class="ico" style="font-size:40px">🦔</div>
     <div class="txt">
@@ -284,6 +294,9 @@
 
   var bi = best('igel_best');
   document.getElementById('best-igel').textContent = bi ? 'Rekord: ' + bi : '';
+
+  var bs2 = best('stadtleben_level');
+  document.getElementById('best-stadtleben').textContent = bs2 ? 'Stufe ' + bs2 : '';
 
   // Offline-Funktion
   var st = document.getElementById('status');
