@@ -16,6 +16,17 @@ a,button{font:inherit;font-weight:700;color:#5de0e6;background:#151736;border:1p
 #menu h1{margin:0;text-align:center}
 #menu p{color:#9a9cc8;text-align:center;margin:0 0 8px;line-height:1.4}
 #menu button{padding:16px}
+#lessonMenu{display:none;width:min(420px,100%);max-height:75vh;overflow:auto}
+#lessonMenu h2{margin:0 0 4px;text-align:center}
+#lessonMenu p{margin:0 0 8px}
+.lesson-btn{text-align:left!important;width:100%;margin:2px 0;display:flex;justify-content:space-between;align-items:center}
+.lesson-btn small{color:#9a9cc8;font-weight:700}
+.lesson-btn.done{border-color:#31c58a;color:#31c58a}
+#lessonPanel{position:fixed;z-index:5;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom) + 8px);background:#151736e8;border:1.5px solid #4f527c;border-radius:16px;padding:10px 12px;display:none;box-shadow:0 10px 30px #0008}
+#lessonPanel b{display:block;color:#ffc857}
+#lessonPanel p{margin:3px 0 8px;color:#c4c6e5;font-size:.88rem;line-height:1.35}
+.lesson-actions{display:flex;gap:8px}
+.lesson-actions button{flex:1;padding:9px 8px}
 </style>
 </head>
 <body>
@@ -28,6 +39,22 @@ a,button{font:inherit;font-weight:700;color:#5de0e6;background:#151736;border:1p
 <button data-m="2">Computer: mittel</button>
 <button data-m="3">Computer: schwer</button>
 <button data-m="0">2 Spieler an einem Gerät</button>
+<button id="openLessons">Training: Lektionen</button>
+<div id="lessonMenu">
+<h2>Billard-Akademie</h2>
+<p>Berühmte und klassische Billardzüge Schritt für Schritt nachspielen.</p>
+<div id="lessonButtons"></div>
+<button id="lessonBack">‹ Zurück</button>
+</div>
+</div>
+<div id="lessonPanel">
+<b id="lessonName"></b>
+<p id="lessonHint"></p>
+<div class="lesson-actions">
+<button id="demoLesson">Zug vorführen</button>
+<button id="retryLesson">Nochmal starten</button>
+<button id="nextLesson" style="display:none">Nächste Lektion</button>
+</div>
 </div>
 <script>
 const W=320,H=600,M=24,R=9,PR=19,MAX=1300;
@@ -35,6 +62,22 @@ const P=[[0,0],[W,0],[-4,H/2],[W+4,H/2],[0,H],[W,H]];
 const COL=['#fff','#f5c518','#2563eb','#dc2626','#7c3aed','#f97316','#16a34a','#8b1e2d','#111'];
 const $=id=>document.getElementById(id), cv=$('c'), g=cv.getContext('2d');
 let balls=[],mode=0,turn=0,group=[null,null],moving=false,over=true,hand=false,aim=null,first=null,potted=[],last=0,timer=0,note='';
+
+const LESSONS=[
+  {name:'1 · Direktstoß',tag:'Einfach',target:1,cue:[160,450],targetPos:[160,300],pocket:[320,0],kind:'pocket',
+    hint:'Ziehe gerade vom weißen Ball auf die Zielkugel. Triff die 1 zentral und versenke sie in der oberen rechten Tasche.'},
+  {name:'2 · Leichter Schnitt',tag:'Schnitt',target:2,cue:[110,455],targetPos:[170,290],pocket:[320,0],kind:'pocket',
+    hint:'Der Schnittwinkel ist entscheidend: Triff die 2 etwas seitlich, damit sie zur rechten Oberseite läuft.'},
+  {name:'3 · Weiche Bande',tag:'Bande',target:3,cue:[70,430],targetPos:[155,240],pocket:[320,600],kind:'pocket',
+    hint:'Lass die 3 über die rechte Bande in die untere Tasche laufen. Die Linie darf sanft gebogen sein.'},
+  {name:'4 · Sicherheitsball',tag:'Safety',target:5,cue:[150,440],targetPos:[150,250],pocket:[0,0],kind:'contact',
+    hint:'Triff die 5 mit kontrollierter Kraft so, dass sie nicht versenkt wird und die weiße Kugel an der Bande bleibt.'},
+  {name:'5 · Kombination',tag:'Kombination',target:4,cue:[150,470],targetPos:[155,260],pocket:[320,0],kind:'pocket',
+    hint:'Nutze die Kugel 1 als Zwischenstation oder triff 4 direkt mit einem flachen Schnitt. Versenke die 4.'},
+  {name:'6 · Die schwarze Acht',tag:'Meisterzug',target:8,cue:[190,460],targetPos:[145,220],pocket:[320,600],kind:'pocket',
+    hint:'Die Abschlusslage: Perfekter Schnitt, kontrollierte Kraft und sauberer Einlauf der 8 in die Ecke.'}
+];
+let lessonIndex=0,lessonSolved=false,demoUntil=0;
 
 function rack(){
   balls=[{n:0,x:W/2,y:H*.75}];
@@ -46,6 +89,23 @@ function rack(){
 function start(m){
   clearTimeout(timer);timer=0;mode=m;turn=0;group=[null,null];over=false;moving=false;hand=false;aim=drag=null;note='';
   rack();$('menu').style.display='none';hud();
+}
+function setupLesson(index){
+  lessonIndex=index;lessonSolved=false;clearTimeout(timer);timer=0;
+  mode=4;turn=0;group=[null,null];over=false;moving=false;hand=false;aim=drag=null;note='';
+  const l=LESSONS[index];
+  balls=[{n:0,x:l.cue[0],y:l.cue[1],vx:0,vy:0,in:false},{n:l.target,x:l.targetPos[0],y:l.targetPos[1],vx:0,vy:0,in:false}];
+  const extras=l.target===8?[1,2,5]:l.target===4?[1,3,5]:l.target===5?[2,3]:l.target===3?[1,2]:[];
+  extras.forEach((n,i)=>{
+    const positions=[[75,190],[245,180],[235,340]];
+    const p=positions[i%positions.length];
+    balls.push({n,x:p[0],y:p[1],vx:0,vy:0,in:false});
+  });
+  $('menu').style.display='none';$('lessonMenu').style.display='none';
+  $('lessonPanel').style.display='block';$('lessonName').textContent=l.name;
+  $('lessonHint').textContent=l.hint;$('demoLesson').style.display='block';
+  $('retryLesson').style.display='block';$('nextLesson').style.display='none';
+  demoLesson();hud();
 }
 const isBot=()=>mode>0&&turn===1;
 const name=t=>mode?(t?'Computer':'Du'):'Spieler '+(t+1);
@@ -95,6 +155,18 @@ function endShot(){
   if(c.in)foul='Weiß versenkt';
   else if(first===null)foul='Keine Kugel getroffen';
   else if(me?(before?first===8||type(first)!==me:first!==8):first===8)foul='Falsche Kugel zuerst';
+  if(mode===4){
+    const l=LESSONS[lessonIndex];
+    const success=l.kind==='contact'?(!foul&&first===l.target):(!foul&&!c.in&&potted.includes(l.target));
+    if(success)completeLesson();
+    else {
+      lessonSolved=false;
+      note=foul?'Foul: '+foul:'Noch nicht geschafft – probiere es erneut';
+      $('lessonHint').textContent=note+' · '+l.hint;
+    }
+    if(!success)hud();
+    return;
+  }
   if(potted.includes(8))return finish(me&&!before&&!foul?turn:1-turn);
   const obj=potted.filter(n=>n);
   if(!me&&!foul&&obj.length){group[turn]=type(obj[0]);group[1-turn]=group[turn]==='voll'?'halb':'voll'}
@@ -133,6 +205,33 @@ function bot(){
   const a=Math.atan2(best.dy,best.dx)+err;
   shoot(Math.cos(a),Math.sin(a),best.pow);hud();
 }
+function getSolved(){
+  try{return JSON.parse(localStorage.getItem('billard_lessons')||'[]')}catch(e){return []}
+}
+function completeLesson(){
+  lessonSolved=true;
+  const solved=getSolved();
+  if(!solved.includes(lessonIndex)){
+    solved.push(lessonIndex);
+    try{localStorage.setItem('billard_lessons',JSON.stringify(solved))}catch(e){}
+  }
+  $('lessonName').textContent='Gelöst: '+LESSONS[lessonIndex].name;
+  $('lessonHint').textContent=lessonIndex===LESSONS.length-1?'Akademie geschafft – du beherrschst alle Lektionen!':'Starker Zug! Jetzt kannst du zur nächsten Lektion wechseln.';
+  $('nextLesson').style.display=lessonIndex<LESSONS.length-1?'block':'none';
+  $('demoLesson').style.display='none';$('retryLesson').style.display='block';
+  renderLessonButtons();
+  note='Lektion geschafft';
+  hud();
+}
+function demoLesson(){
+  if(mode!==4)return;
+  demoUntil=performance.now()+4200;
+  const l=LESSONS[lessonIndex];
+  $('lessonName').textContent=l.name+' · Vorführung';
+  $('lessonHint').textContent=l.hint;
+  $('nextLesson').style.display='none';
+  timer=setTimeout(()=>{$('lessonName').textContent=l.name;if(!lessonSolved)$('lessonHint').textContent=l.hint},4200);
+}
 function circle(x,y,r,f){g.fillStyle=f;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
 function line(a,b,c,d,s,w){g.strokeStyle=s;g.lineWidth=w;g.beginPath();g.moveTo(a,b);g.lineTo(c,d);g.stroke()}
 function draw(){
@@ -167,6 +266,19 @@ function draw(){
     const o=14+pow*60;
     line(c.x-dx*o,c.y-dy*o,c.x-dx*(o+150),c.y-dy*(o+150),'#d9a066',5);
     g.fillStyle='#0008';g.fillRect(8,H-14,W-16,7);g.fillStyle=pow>.75?'#ff4d8d':'#ffc857';g.fillRect(8,H-14,(W-16)*pow,7);
+  }
+  if(mode===4&&performance.now()<demoUntil){
+    const l=LESSONS[lessonIndex];
+    const cue=balls[0],target=balls.find(b=>b.n===l.target);
+    if(cue&&target){
+      g.setLineDash([7,7]);
+      line(cue.x,cue.y,target.x,target.y,'#ffc857cc',2);
+      line(target.x,target.y,l.pocket[0],l.pocket[1],'#5de0e6cc',2);
+      g.setLineDash([]);
+      const dx=target.x-cue.x,dy=target.y-cue.y,d=Math.hypot(dx,dy)||1;
+      line(cue.x-dx/d*26,cue.y-dy/d*26,cue.x-dx/d*100,cue.y-dy/d*100,'#d9a066',5);
+      circle(l.pocket[0],l.pocket[1],PR+2,'#ffc85755');
+    }
   }
 }
 let scale=1;
@@ -222,8 +334,33 @@ pad.onpointerup=e=>{
 };
 pad.onpointercancel=()=>drag=aim=null;
 document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>start(+b.dataset.m));
-$('neu').onclick=()=>{clearTimeout(timer);timer=0;over=true;drag=aim=null;moving=false;$('title').textContent='Billard';$('menu').style.display='flex'};
+function renderLessonButtons(){
+  const solved=getSolved();
+  $('lessonButtons').innerHTML=LESSONS.map((l,i)=>'<button class="lesson-btn '+(solved.includes(i)?'done':'')+'" data-l="'+i+'"><span>'+l.name+'</span><small>'+l.tag+(solved.includes(i)?' · ✓':'')+'</small></button>').join('');
+  document.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>setupLesson(+b.dataset.l));
+}
+function showLessonMenu(){
+  document.querySelectorAll('[data-m]').forEach(b=>b.style.display='none');
+  $('openLessons').style.display='none';$('title').style.display='none';$('msg').style.display='none';
+  $('lessonMenu').style.display='block';renderLessonButtons();
+}
+$('openLessons').onclick=showLessonMenu;
+$('lessonBack').onclick=()=>{
+  $('lessonMenu').style.display='none';document.querySelectorAll('[data-m]').forEach(b=>b.style.display='block');
+  $('openLessons').style.display='block';$('title').style.display='block';$('msg').style.display='block';
+};
+$('demoLesson').onclick=demoLesson;
+$('retryLesson').onclick=()=>setupLesson(lessonIndex);
+$('nextLesson').onclick=()=>setupLesson(Math.min(lessonIndex+1,LESSONS.length-1));
+$('neu').onclick=()=>{
+  clearTimeout(timer);timer=0;over=true;drag=aim=null;moving=false;demoUntil=0;
+  $('lessonPanel').style.display='none';$('lessonMenu').style.display='none';
+  $('title').textContent='Billard';$('title').style.display='block';$('msg').style.display='block';
+  document.querySelectorAll('[data-m]').forEach(b=>b.style.display='block');$('openLessons').style.display='block';
+  $('menu').style.display='flex';
+};
 addEventListener('resize',fit);
+renderLessonButtons();
 rack();fit();requestAnimationFrame(loop);
 </script>
 </body>
