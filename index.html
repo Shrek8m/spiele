@@ -219,6 +219,16 @@
     <div class="play">›</div>
   </a>
 
+  <a class="game" href="billard.html">
+    <div class="ico" style="font-size:40px">🎱</div>
+    <div class="txt">
+      <b>Billard</b>
+      <span>8-Ball gegen den Computer oder zu zweit.</span>
+      <span class="best" id="best-billard"></span>
+    </div>
+    <div class="play">›</div>
+  </a>
+
   <div class="status" id="status"></div>
 </main>
 
@@ -258,6 +268,9 @@
 
   var gf = best('golf_best');
   document.getElementById('best-golf').textContent = gf ? 'Rekord: ' + gf + ' Schläge' : '';
+
+  var bw = best('billard_wins');
+  document.getElementById('best-billard').textContent = bw ? 'Siege: ' + bw : '';
 
   // Offline-Funktion
   var st = document.getElementById('status');

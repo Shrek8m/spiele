@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Billard</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#0a0b1e;color:#f4f1ff;font-family:ui-rounded,-apple-system,system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) 8px env(safe-area-inset-bottom)}
+header{display:flex;gap:10px;align-items:center;padding:8px 0}
+a,button{font:inherit;font-weight:700;color:#5de0e6;background:#151736;border:1px solid #2a2d5c;border-radius:12px;padding:10px 14px;text-decoration:none}
+#info{flex:1;text-align:center;font-weight:700;font-size:.95rem}
+#wrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;touch-action:none}
+#menu{position:fixed;inset:0;background:#0a0b1ef2;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:32px}
+#menu h1{margin:0;text-align:center}
+#menu p{color:#9a9cc8;text-align:center;margin:0 0 8px;line-height:1.4}
+#menu button{padding:16px}
+</style>
+</head>
+<body>
+<header><a href="index.html">‹</a><div id="info"></div><button id="neu">Menü</button></header>
+<div id="wrap"><canvas id="c"></canvas></div>
+<div id="menu">
+<h1 id="title">Billard</h1>
+<p id="msg">8-Ball: Finger irgendwo aufs Feld, nach hinten ziehen, loslassen. Je weiter du ziehst, desto härter der Stoß.</p>
+<button data-m="1">Computer: leicht</button>
+<button data-m="2">Computer: mittel</button>
+<button data-m="3">Computer: schwer</button>
+<button data-m="0">2 Spieler an einem Gerät</button>
+</div>
+<script>
+const W=320,H=600,M=24,R=9,PR=19,MAX=1300;
+const P=[[0,0],[W,0],[-4,H/2],[W+4,H/2],[0,H],[W,H]];
+const COL=['#fff','#f5c518','#2563eb','#dc2626','#7c3aed','#f97316','#16a34a','#8b1e2d','#111'];
+const $=id=>document.getElementById(id), cv=$('c'), g=cv.getContext('2d');
+let balls=[],mode=0,turn=0,group=[null,null],moving=false,over=true,hand=false,aim=null,first=null,potted=[],last=0,timer=0,note='';
+
+function rack(){
+  balls=[{n:0,x:W/2,y:H*.75}];
+  const order=[1,10,2,11,8,3,4,12,5,13,14,6,15,7,9];let i=0;
+  for(let r=0;r<5;r++)for(let k=0;k<=r;k++)
+    balls.push({n:order[i++],x:W/2+(k-r/2)*(2*R+.3),y:H*.27-r*(R*1.74)});
+  balls.forEach(b=>{b.vx=b.vy=0;b.in=false});
+}
+function start(m){
+  clearTimeout(timer);timer=0;mode=m;turn=0;group=[null,null];over=false;moving=false;hand=false;aim=drag=null;note='';
+  rack();$('menu').style.display='none';hud();
+}
+const isBot=()=>mode>0&&turn===1;
+const name=t=>mode?(t?'Computer':'Du'):'Spieler '+(t+1);
+const type=n=>n<8?'voll':'halb';
+const left=gr=>balls.filter(b=>!b.in&&b.n&&b.n!==8&&type(b.n)===gr).length;
+function targets(t){
+  const live=balls.filter(b=>!b.in&&b.n);
+  if(!group[t])return live.filter(b=>b.n!==8);
+  const own=live.filter(b=>b.n!==8&&type(b.n)===group[t]);
+  return own.length?own:live.filter(b=>b.n===8);
+}
+function hud(){
+  const gr=group[turn], what=!gr?'Tisch offen':left(gr)?(gr==='voll'?'Volle':'Halbe')+' ('+left(gr)+')':'die 8';
+  $('info').innerHTML=(note?'<small style="color:#ffc857">'+note+'</small><br>':'')+name(turn)+' · '+what+(hand&&!isBot()?'<br><small>Tippen, um Weiß zu legen</small>':'');
+}
+function shoot(dx,dy,power){
+  const c=balls[0];c.vx=dx*power*MAX;c.vy=dy*power*MAX;
+  first=null;potted=[];moving=true;hand=false;note='';
+}
+function step(dt){
+  for(const b of balls){
+    if(b.in)continue;
+    const s=Math.hypot(b.vx,b.vy);
+    if(s){const ns=Math.max(0,s-(70+s*.55)*dt);b.vx*=ns/s;b.vy*=ns/s}
+    b.x+=b.vx*dt;b.y+=b.vy*dt;
+    if(P.some(p=>Math.hypot(b.x-p[0],b.y-p[1])<PR)){b.in=true;b.vx=b.vy=0;potted.push(b.n);continue}
+    if(b.x<R){b.x=R;b.vx=Math.abs(b.vx)*.8}
+    if(b.x>W-R){b.x=W-R;b.vx=-Math.abs(b.vx)*.8}
+    if(b.y<R){b.y=R;b.vy=Math.abs(b.vy)*.8}
+    if(b.y>H-R){b.y=H-R;b.vy=-Math.abs(b.vy)*.8}
+  }
+  for(let i=0;i<balls.length;i++)for(let j=i+1;j<balls.length;j++){
+    const a=balls[i],b=balls[j];if(a.in||b.in)continue;
+    let x=b.x-a.x,y=b.y-a.y,d=Math.hypot(x,y);
+    if(d>=2*R||!d)continue;
+    x/=d;y/=d;const o=(2*R-d)/2;
+    a.x-=x*o;a.y-=y*o;b.x+=x*o;b.y+=y*o;
+    const v=(a.vx-b.vx)*x+(a.vy-b.vy)*y;
+    if(v>0){const k=v*.975;a.vx-=k*x;a.vy-=k*y;b.vx+=k*x;b.vy+=k*y;if(i===0&&first===null)first=b.n}
+  }
+}
+function endShot(){
+  moving=false;
+  const c=balls[0],me=group[turn];
+  const before=me?left(me)+potted.filter(n=>n&&n!==8&&type(n)===me).length:null;
+  let foul='';
+  if(c.in)foul='Weiß versenkt';
+  else if(first===null)foul='Keine Kugel getroffen';
+  else if(me?(before?first===8||type(first)!==me:first!==8):first===8)foul='Falsche Kugel zuerst';
+  if(potted.includes(8))return finish(me&&!before&&!foul?turn:1-turn);
+  const obj=potted.filter(n=>n);
+  if(!me&&!foul&&obj.length){group[turn]=type(obj[0]);group[1-turn]=group[turn]==='voll'?'halb':'voll'}
+  const again=!foul&&obj.some(n=>type(n)===group[turn]);
+  if(!again)turn=1-turn;
+  if(c.in){c.in=false;c.x=W/2;c.y=H*.75;while(balls.some(b=>b!==c&&!b.in&&Math.hypot(b.x-c.x,b.y-c.y)<2*R))c.x=R+Math.random()*(W-2*R),c.y=H*.5+Math.random()*(H*.5-R*3)}
+  hand=!!foul;note=foul?'Foul: '+foul:'';hud();
+}
+function finish(w){
+  over=true;
+  if(mode&&w===0)try{localStorage.setItem('billard_wins',(+localStorage.getItem('billard_wins')||0)+1)}catch(e){}
+  $('title').textContent=mode?(w?'Verloren':'Gewonnen!'):name(w)+' gewinnt';
+  $('msg').textContent='Noch eine Runde?';$('menu').style.display='flex';
+}
+function clear(ax,ay,bx,by,skip){
+  const x=bx-ax,y=by-ay,l=x*x+y*y||1;
+  return balls.every(b=>{
+    if(b.in||skip.includes(b))return true;
+    const t=Math.max(0,Math.min(1,((b.x-ax)*x+(b.y-ay)*y)/l));
+    return Math.hypot(b.x-ax-t*x,b.y-ay-t*y)>=2*R-1;
+  });
+}
+function bot(){
+  const c=balls[0];let best=null;
+  for(const b of targets(1))for(const p of P){
+    const px=Math.max(4,Math.min(W-4,p[0])),py=Math.max(4,Math.min(H-4,p[1]));
+    const d2=Math.hypot(px-b.x,py-b.y),ux=(px-b.x)/d2,uy=(py-b.y)/d2;
+    const gx=b.x-ux*2*R,gy=b.y-uy*2*R,d1=Math.hypot(gx-c.x,gy-c.y);
+    const dx=(gx-c.x)/d1,dy=(gy-c.y)/d1,cut=dx*ux+dy*uy;
+    if(cut<.25||!clear(c.x,c.y,gx,gy,[c,b])||!clear(b.x,b.y,px,py,[c,b]))continue;
+    const score=cut*cut*500-d1*.3-d2*.5;
+    if(!best||score>best.score)best={score,dx,dy,pow:Math.min(1,.25+(d1+d2/cut)/1300)};
+  }
+  if(!best){const t=targets(1),b=t.find(b=>clear(c.x,c.y,b.x,b.y,[c,b]))||t[0],d=Math.hypot(b.x-c.x,b.y-c.y);best={dx:(b.x-c.x)/d,dy:(b.y-c.y)/d,pow:.55}}
+  const err=[0,.055,.025,.006][mode]*(Math.random()*2-1);
+  const a=Math.atan2(best.dy,best.dx)+err;
+  shoot(Math.cos(a),Math.sin(a),best.pow);hud();
+}
+function circle(x,y,r,f){g.fillStyle=f;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
+function line(a,b,c,d,s,w){g.strokeStyle=s;g.lineWidth=w;g.beginPath();g.moveTo(a,b);g.lineTo(c,d);g.stroke()}
+function draw(){
+  g.fillStyle='#5b3418';g.fillRect(-M,-M,W+2*M,H+2*M);
+  g.fillStyle='#11724a';g.fillRect(0,0,W,H);
+  line(0,H*.75,W,H*.75,'#ffffff30',1);
+  P.forEach(p=>circle(p[0],p[1],PR-2,'#050505'));
+  for(const b of balls){
+    if(b.in)continue;
+    circle(b.x+2,b.y+3,R,'#0005');
+    const col=COL[b.n>8?b.n-8:b.n];
+    circle(b.x,b.y,R,b.n>8?'#fff':col);
+    if(b.n>8){g.save();g.beginPath();g.arc(b.x,b.y,R,0,7);g.clip();g.fillStyle=col;g.fillRect(b.x-R,b.y-5,2*R,10);g.restore()}
+    if(b.n){circle(b.x,b.y,4.6,'#fff');g.fillStyle='#000';g.font='bold 6.5px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText(b.n,b.x,b.y+.5)}
+  }
+  if(aim&&aim.pow>.02){
+    const c=balls[0],{dx,dy,pow}=aim;
+    let t=800,hit=null;
+    for(const b of balls.slice(1)){
+      if(b.in)continue;
+      const along=(b.x-c.x)*dx+(b.y-c.y)*dy,side=(b.x-c.x)*dy-(b.y-c.y)*dx,q=4*R*R-side*side;
+      if(along>0&&q>0&&along-Math.sqrt(q)<t){t=along-Math.sqrt(q);hit=b}
+    }
+    if(dx>0)t=Math.min(t,(W-R-c.x)/dx),hit=t<(W-R-c.x)/dx?hit:null;
+    if(dx<0)t=Math.min(t,(R-c.x)/dx),hit=t<(R-c.x)/dx?hit:null;
+    if(dy>0)t=Math.min(t,(H-R-c.y)/dy),hit=t<(H-R-c.y)/dy?hit:null;
+    if(dy<0)t=Math.min(t,(R-c.y)/dy),hit=t<(R-c.y)/dy?hit:null;
+    const x=c.x+dx*t,y=c.y+dy*t;
+    line(c.x,c.y,x,y,'#fffa',1.5);
+    g.beginPath();g.arc(x,y,R,0,7);g.stroke();
+    if(hit){const l=Math.hypot(hit.x-x,hit.y-y);line(hit.x,hit.y,hit.x+(hit.x-x)/l*45,hit.y+(hit.y-y)/l*45,'#ffc857',2)}
+    const o=14+pow*60;
+    line(c.x-dx*o,c.y-dy*o,c.x-dx*(o+150),c.y-dy*(o+150),'#d9a066',5);
+    g.fillStyle='#0008';g.fillRect(8,H-14,W-16,7);g.fillStyle=pow>.75?'#ff4d8d':'#ffc857';g.fillRect(8,H-14,(W-16)*pow,7);
+  }
+}
+let scale=1;
+function fit(){
+  const r=$('wrap').getBoundingClientRect();
+  scale=Math.min(r.width/(W+2*M),r.height/(H+2*M));
+  const d=devicePixelRatio||1;
+  cv.style.width=(W+2*M)*scale+'px';cv.style.height=(H+2*M)*scale+'px';
+  cv.width=(W+2*M)*scale*d;cv.height=(H+2*M)*scale*d;
+  g.setTransform(scale*d,0,0,scale*d,M*scale*d,M*scale*d);
+}
+function loop(t){
+  const dt=Math.min(.033,(t-last)/1000||0);last=t;
+  if(moving){
+    for(let i=0;i<8;i++)step(dt/8);
+    if(balls.every(b=>b.in||Math.hypot(b.vx,b.vy)<2)){balls.forEach(b=>b.vx=b.vy=0);endShot()}
+  }else if(!over&&isBot()&&!timer)timer=setTimeout(()=>{timer=0;if(!over&&isBot()&&!moving)bot()},900);
+  zoom(dt);draw();requestAnimationFrame(loop);
+}
+let drag=null,z=1;
+const pad=document.body;pad.style.touchAction='none';
+// Zoom wie beim Minigolf: hängt nur davon ab, wie weit der Finger gezogen ist
+function wantZoom(){
+  const[ax,ay]=drag.a,dx=drag.b[0]-ax,dy=drag.b[1]-ay,d=Math.hypot(dx,dy);if(!d)return 1;
+  const room=Math.min(dx?(dx>0?innerWidth-25-ax:ax-25)*d/Math.abs(dx):1e9,dy?(dy>0?innerHeight-45-ay:ay-25)*d/Math.abs(dy):1e9),
+    q=Math.max(room,15),end=Math.max(.15,Math.min(1,q/(100*scale)));
+  return 1-Math.min(1,d/q)*(1-end);
+}
+function zoom(dt){
+  z=drag?wantZoom():Math.min(1,z+dt*2.5);
+  const c=balls[0];
+  cv.style.transformOrigin=(c.x+M)*scale+'px '+(c.y+M)*scale+'px';cv.style.transform='scale('+z+')';
+}
+function pull(){
+  z=wantZoom();
+  const x=(drag.a[0]-drag.b[0])/(scale*z),y=(drag.a[1]-drag.b[1])/(scale*z),d=Math.hypot(x,y);
+  return d<10?null:{dx:x/d,dy:y/d,pow:Math.min(1,d/100)};
+}
+pad.onpointerdown=e=>{
+  if(over||moving||isBot()||e.target.closest('header,#menu'))return;
+  pad.setPointerCapture(e.pointerId);const a=[e.clientX,e.clientY];drag={a,b:a};
+};
+pad.onpointermove=e=>{if(drag){drag.b=[e.clientX,e.clientY];aim=pull()}};
+pad.onpointerup=e=>{
+  if(!drag)return;
+  const shot=pull();
+  if(shot)shoot(shot.dx,shot.dy,shot.pow);
+  else if(hand){
+    const r=cv.getBoundingClientRect(),k=r.width/(W+2*M),x=(e.clientX-r.left)/k-M,y=(e.clientY-r.top)/k-M;
+    if(x>=R&&x<=W-R&&y>=R&&y<=H-R&&balls.slice(1).every(b=>b.in||Math.hypot(b.x-x,b.y-y)>=2*R)&&P.every(p=>Math.hypot(x-p[0],y-p[1])>=PR+2))balls[0].x=x,balls[0].y=y;
+  }
+  drag=aim=null;
+};
+pad.onpointercancel=()=>drag=aim=null;
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>start(+b.dataset.m));
+$('neu').onclick=()=>{clearTimeout(timer);timer=0;over=true;drag=aim=null;moving=false;$('title').textContent='Billard';$('menu').style.display='flex'};
+addEventListener('resize',fit);
+rack();fit();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
