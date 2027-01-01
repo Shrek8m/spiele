@@ -9,6 +9,7 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#17231d;color:#f7f3e8;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none}
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#mapCanvas{position:relative;inset:auto;z-index:auto;pointer-events:none}
 header{position:fixed;z-index:5;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 10px);display:flex;gap:8px;align-items:flex-start;pointer-events:none}
 .hud{background:rgba(18,27,23,.92);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:8px 11px;box-shadow:0 8px 24px #0004;backdrop-filter:blur(8px)}
 #status{flex:1;min-width:0}
@@ -31,7 +32,7 @@ header{position:fixed;z-index:5;left:12px;right:12px;top:calc(env(safe-area-inse
 .overlay h1{font-size:32px;margin:6px 0 4px;letter-spacing:-.03em}
 .overlay .lead{color:#b9c8be;margin:0 0 18px;line-height:1.45}
 .close{float:right}
-.career{display:flex;gap:12px;width:100%;min-height:92px;margin:10px 0;padding:13px;border:1px solid #405147;border-radius:18px;background:#1b2921;color:#f7f3e8;text-align:left;font:inherit;touch-action:none}
+.career{display:flex;gap:12px;width:100%;min-height:92px;margin:10px 0;padding:13px;border:1px solid #405147;border-radius:18px;background:#1b2921;color:#f7f3e8;text-align:left;font:inherit;touch-action:manipulation}
 .career:active{transform:scale(.985);border-color:#e4b75a}
 .career .emoji{font-size:38px;width:48px;text-align:center}
 .career b{display:block;font-size:17px}
@@ -62,7 +63,7 @@ button{font-family:inherit}
 <button id="action" disabled>Aktion</button>
 <div id="toast"></div>
 
-<div class="overlay show" id="careerOverlay">
+<div class="overlay" id="careerOverlay">
  <div class="panel">
   <h1>Wähle deinen Beruf</h1>
   <p class="lead">Dein Arbeitstag startet in einer lebendigen Kleinstadt. Erfülle Aufträge und baue deinen Beruf aus.</p>
@@ -102,31 +103,32 @@ var careers={
  farmer:{name:'Landwirt',emoji:'🌾',color:'#7fa94b',spawn:{x:330,y:970},start:'Feldhof',
   missions:[
    {title:'Ernte einladen',text:'Lade drei Gemüsekisten auf den Anhänger.',x:330,y:970,type:'pickup',reward:180,xp:25},
-   {title:'Lieferung zum Markt',text:'Bringe die Ernte zum Wochenmarkt.',x:1330,y:350,type:'deliver',reward:260,xp:35},
-   {title:'Traktor tanken',text:'Fahre zum Hof und tanke den Dieseltank.',x:330,y:970,type:'service',reward:220,xp:30}
+   {title:'Lieferung zum Markt',text:'Bringe die Ernte zum Wochenmarkt.',x:1470,y:460,type:'deliver',reward:260,xp:35},
+   {title:'Traktor tanken',text:'Fahre zum Hof und tanke den Dieseltank.',x:330,y:970,type:'service',reward:220,xp:40}
   ]},
  courier:{name:'Paketbotin',emoji:'📦',color:'#dfb15b',spawn:{x:840,y:650},start:'Logistikzentrum',
   missions:[
    {title:'Paket abholen',text:'Hole das Paket aus der Annahme.',x:840,y:650,type:'pickup',reward:150,xp:20},
    {title:'Wohnviertel beliefern',text:'Liefer das Paket bei Familie Keller ab.',x:1480,y:820,type:'deliver',reward:280,xp:35},
-   {title:'Zurück zur Zentrale',text:'Melde die Zustellung in der Zentrale.',x:840,y:650,type:'deliver',reward:170,xp:25}
+   {title:'Zurück zur Zentrale',text:'Melde die Zustellung in der Zentrale.',x:840,y:650,type:'deliver',reward:170,xp:45}
   ]},
  mechanic:{name:'KFZ-Mechatroniker',emoji:'🔧',color:'#64a3bd',spawn:{x:520,y:620},start:'Werkstatt',
   missions:[
    {title:'Werkzeug holen',text:'Hole das Diagnosegerät aus der Werkstatt.',x:520,y:620,type:'pickup',reward:160,xp:25},
-   {title:'Fahrzeug prüfen',text:'Untersuche den Wagen am Parkstreifen.',x:1080,y:760,type:'deliver',reward:320,xp:40},
-   {title:'Werkstattbericht',text:'Bring die Unterlagen zurück zur Werkstatt.',x:520,y:620,type:'deliver',reward:190,xp:30}
+   {title:'Fahrzeug prüfen',text:'Untersuche den Wagen am Parkstreifen.',x:1250,y:710,type:'deliver',reward:320,xp:40},
+   {title:'Werkstattbericht',text:'Bring die Unterlagen zurück zur Werkstatt.',x:520,y:620,type:'deliver',reward:190,xp:45}
   ]},
  medic:{name:'Notfallsanitäter',emoji:'🚑',color:'#dc6b64',spawn:{x:1120,y:560},start:'Rettungswache',
   missions:[
    {title:'Notfallrucksack',text:'Bereite den Rucksack für den Einsatz vor.',x:1120,y:560,type:'pickup',reward:180,xp:25},
    {title:'Stadtkrankenhaus',text:'Erstversorgung am Haupteingang melden.',x:1320,y:980,type:'deliver',reward:300,xp:40},
-   {title:'Einsatz abschließen',text:'Melde dich wieder auf der Rettungswache.',x:1120,y:560,type:'deliver',reward:220,xp:30}
+   {title:'Einsatz abschließen',text:'Melde dich wieder auf der Rettungswache.',x:1120,y:560,type:'deliver',reward:220,xp:50}
   ]}
 };
-var S={career:null,money:0,xp:0,level:1,mission:0,player:{x:900,y:650},time:480};
+var S={career:null,money:0,xp:0,level:1,mission:0,player:{x:900,y:650},time:480,day:1};
 try{var old=JSON.parse(localStorage.getItem(saveKey));if(old&&old.career&&careers[old.career])S=Object.assign(S,old)}catch(e){}
-var keys={},joy={x:0,y:0,active:false},camera={x:0,y:0},last=0,toastTimer=0;
+if(!Number.isFinite(S.day)||S.day<1)S.day=1;
+var keys={},joy={x:0,y:0,active:false},camera={x:0,y:0},last=0,toastTimer=0,saveElapsed=0;
 var roads=[{x:0,y:490,w:1800,h:180},{x:780,y:0,w:210,h:1200},{x:0,y:920,w:1800,h:150},{x:400,y:0,w:150,h:1200},{x:0,y:240,w:1800,h:130},{x:1450,y:0,w:180,h:1200}];
 var buildings=[
  {x:590,y:280,w:160,h:170,name:'Rathaus',color:'#c8a983'},
@@ -155,6 +157,7 @@ function resize(){
 }
 window.addEventListener('resize',resize);resize();
 function save(){try{localStorage.setItem(saveKey,JSON.stringify(S));localStorage.setItem('stadtleben_level',S.level)}catch(e){}}
+window.addEventListener('pagehide',save);
 function toast(t){var el=document.getElementById('toast');el.textContent=t;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),2200)}
 
 function buildCareers(){
@@ -166,26 +169,27 @@ function buildCareers(){
  });
 }
 function choose(k){
- S={career:k,money:0,xp:0,level:1,mission:0,time:480,player:{x:careers[k].spawn.x,y:careers[k].spawn.y}};
+ S={career:k,money:0,xp:0,level:1,mission:0,time:480,day:1,player:{x:careers[k].spawn.x,y:careers[k].spawn.y}};
  save();document.getElementById('careerOverlay').classList.remove('show');toast(careers[k].name+' gestartet');updateHUD();
 }
 buildCareers();
 if(!S.career)document.getElementById('careerOverlay').classList.add('show');
+else document.getElementById('careerOverlay').classList.remove('show');
 
 function updateHUD(){
  var c=careers[S.career];if(!c)return;
  document.getElementById('jobName').textContent=c.name+' · Stufe '+S.level;
  document.getElementById('money').textContent=S.money.toLocaleString('de-DE')+' €';
  var wholeTime=Math.floor(S.time),h=Math.floor(wholeTime/60)%24,m=String(wholeTime%60).padStart(2,'0');
- document.getElementById('time').textContent=String(h).padStart(2,'0')+':'+m+' Uhr';
+ document.getElementById('time').textContent='Tag '+S.day+' · '+String(h).padStart(2,'0')+':'+m;
  var mi=c.missions[S.mission],done=S.mission>=c.missions.length;
  if(done){document.getElementById('qTitle').textContent='Arbeitsabend abgeschlossen';document.getElementById('qText').textContent='Weitere Aufträge sind morgen wieder verfügbar.';document.getElementById('action').disabled=true}
  else{document.getElementById('qTitle').textContent=(S.mission+1)+'. '+mi.title;document.getElementById('qText').textContent=mi.text;document.getElementById('action').disabled=!near(mi.x,mi.y,70)}
 }
 function near(x,y,r){return Math.hypot(S.player.x-x,S.player.y-y)<r}
 
-window.addEventListener('keydown',e=>{keys[e.key.toLower]=true;if(e.key===' '){e.preventDefault();action()}});
-window.addEventListener('keyup',e=>keys[e.key.toLower]=false);
+window.addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key===' '){e.preventDefault();action()}});
+window.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
 var joyEl=document.getElementById('joystick'),knob=document.getElementById('knob');
 function joyMove(e){var t=e.touches?e.touches[0]:e,r=joyEl.getBoundingClientRect();var cx=r.left+r.width/2,cy=r.top+r.height/2,dx=t.clientX-cx,dy=t.clientY-cy,l=Math.hypot(dx,dy),m=28;if(l>m){dx=dx/l*m;dy=dy/l*m}joy.x=dx/m;joy.y=dy/m;knob.style.left=(25+dx)+'px';knob.style.top=(25+dy)+'px'}
 joyEl.addEventListener('pointerdown',function(e){joy.active=true;joyEl.setPointerCapture(e.pointerId);joyMove(e)});
@@ -198,26 +202,39 @@ function action(){
  if(!S.career)return;
  var c=careers[S.career],mi=c.missions[S.mission];if(!mi||!near(mi.x,mi.y,70))return;
  S.money+=mi.reward;S.xp+=mi.xp;
- var before=S.level;var need=S.level*100;if(S.xp>=need){S.xp-=need;S.level++}
+ var levels=0,need=S.level*100;
+ while(S.xp>=need){S.xp-=need;S.level++;levels++;need=S.level*100}
  S.mission++;S.time+=35;save();updateHUD();
- toast(mi.reward+' € · '+mi.xp+' XP');
- if(before<S.level)toast('Stufe '+S.level+' erreicht');
+ toast(mi.reward+' € · '+mi.xp+' XP'+(levels?' · Stufe '+S.level+' erreicht':''));
 }
 
-function rectHit(nx,ny){
+function rectHit(nx,ny,oldX,oldY){
  if(nx<25||nx>W-25||ny<25||ny>H-25)return true;
  for(var i=0;i<buildings.length;i++){var b=buildings[i];if(nx>b.x-18&&nx<b.x+b.w+18&&ny>b.y-18&&ny<b.y+b.h+18)return true}
+ for(var j=0;j<cars.length;j++){
+  var v=cars[j],inside=nx>v.x-14&&nx<v.x+v.s+14&&ny>v.y-24&&ny<v.y+40;
+  var wasInside=oldX>v.x-14&&oldX<v.x+v.s+14&&oldY>v.y-24&&oldY<v.y+40;
+  if(inside&&(!wasInside||Math.hypot(nx-(v.x+v.s/2),ny-(v.y+8))<Math.hypot(oldX-(v.x+v.s/2),oldY-(v.y+8))))return true
+ }
  return false;
 }
 function update(dt){
  if(!S.career)return;
+ cars.forEach(function(v){
+  var nextX=v.x+v.dir*v.s*dt;
+  var hitsPlayer=Math.abs(S.player.y-8-(v.y+12))<30&&S.player.x>nextX-14&&S.player.x<nextX+v.s+14;
+  if(!hitsPlayer)v.x=nextX;
+  if(v.x<-100)v.x=W+100;if(v.x>W+100)v.x=-100;
+ });
  var dx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+joy.x;
  var dy=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0)+joy.y;
  var l=Math.hypot(dx,dy);if(l>1){dx/=l;dy/=l}
  var speed=150*(1+Math.min(S.level,5)*.025),nx=S.player.x+dx*speed*dt,ny=S.player.y+dy*speed*dt;
- if(!rectHit(nx,S.player.y))S.player.x=nx;if(!rectHit(S.player.x,ny))S.player.y=ny;
- S.time+=dt*.8;if(S.time>=1440)S.time=480;
- cars.forEach(function(v){v.x+=v.dir*v.s*dt;if(v.x<-100)v.x=W+100;if(v.x>W+100)v.x=-100});
+ if(!rectHit(nx,S.player.y,S.player.x,S.player.y))S.player.x=nx;
+ if(!rectHit(S.player.x,ny,S.player.x,S.player.y))S.player.y=ny;
+ S.time+=dt*.8;
+ if(S.time>=1440){S.time=480;S.day++;S.mission=0;save();toast('Tag '+S.day+' beginnt · neue Aufträge')}
+ saveElapsed+=dt;if(saveElapsed>=2){saveElapsed=0;save()}
  camera.x+=(S.player.x-camera.x)*Math.min(1,dt*5);camera.y+=(S.player.y-camera.y)*Math.min(1,dt*5);
  camera.x=Math.max(WV/2,Math.min(W-WV/2,camera.x));camera.y=Math.max(HV/2,Math.min(H-HV/2,camera.y));
  updateHUD();
@@ -266,8 +283,8 @@ function openMap(){
  var mw=mc.width/d,mh=mc.height/d,sx=mw/W,sy=mh/H;mctx.fillStyle='#77a66d';mctx.fillRect(0,0,mw,mh);mctx.fillStyle='#a9b0a8';roads.forEach(function(v){mctx.fillRect(v.x*sx,v.y*sy,v.w*sx,v.h*sy)});
  buildings.forEach(function(v){mctx.fillStyle='#d0b18a';mctx.fillRect(v.x*sx,v.y*sy,v.w*sx,v.h*sy)});
  if(S.career){var c=careers[S.career],mi=c.missions[S.mission];if(mi){mctx.fillStyle=c.color;mctx.beginPath();mctx.arc(mi.x*sx,mi.y*sy,7,0,7);mctx.fill();mctx.strokeStyle='#fff';mctx.stroke()}
- mctx.fillStyle='#263b31';mctx.beginPath();mctx.arc(S.player.x*sx,S.player.y*sy,5,0,7);mctx.fill()}
- document.getElementById('mapLegend').textContent='● Auftrag   ● Deine Position';
+ mctx.fillStyle='#e8f1e5';mctx.strokeStyle='#263b31';mctx.lineWidth=2;mctx.beginPath();mctx.arc(S.player.x*sx,S.player.y*sy,5,0,7);mctx.fill();mctx.stroke()}
+ document.getElementById('mapLegend').innerHTML='<span style="color:'+(S.career?careers[S.career].color:'#e4b75a')+'">● Auftrag</span>　<span style="color:#e8f1e5">● Deine Position</span>';
 }
 function openJournal(){
  var c=careers[S.career];document.getElementById('journalOverlay').classList.add('show');if(!c)return;
@@ -279,7 +296,7 @@ document.getElementById('mapBtn').onclick=openMap;
 document.getElementById('journalBtn').onclick=openJournal;
 document.getElementById('closeMap').onclick=()=>document.getElementById('mapOverlay').classList.remove('show');
 document.getElementById('closeJournal').onclick=()=>document.getElementById('journalOverlay').classList.remove('show');
-document.getElementById('resetSave').onclick=function(){S={career:null,money:0,xp:0,level:1,mission:0,time:480,player:{x:900,y:650}};save();document.getElementById('journalOverlay').classList.remove('show');document.getElementById('careerOverlay').classList.add('show')};
+document.getElementById('resetSave').onclick=function(){S={career:null,money:0,xp:0,level:1,mission:0,time:480,day:1,player:{x:900,y:650}};save();document.getElementById('journalOverlay').classList.remove('show');document.getElementById('careerOverlay').classList.add('show')};
 
 updateHUD();requestAnimationFrame(loop);
 })();
