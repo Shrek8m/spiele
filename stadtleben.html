@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#17231d">
-<title>Stadtleben</title>
+<title>Real Life Simulator</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#17231d;color:#f7f3e8;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none}
@@ -17,8 +17,18 @@ header{position:fixed;z-index:5;left:12px;right:12px;top:calc(env(safe-area-inse
 #status small{display:block;color:#b9c8be;margin-top:2px}
 .hud-right{display:flex;gap:7px}
 .icon-btn{pointer-events:auto;width:43px;height:43px;border:1px solid rgba(255,255,255,.14);border-radius:13px;background:rgba(18,27,23,.92);color:#fff;font-size:20px;display:grid;place-items:center;padding:0;touch-action:none}
+.icon-btn:disabled{opacity:.45}
+.life-fields{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:12px 0}
+.life-fields label{display:flex;flex-direction:column;gap:5px;color:#b9c8be;font-size:12px}
+.life-fields input,.life-fields select{width:100%;height:42px;border:1px solid #405147;border-radius:11px;background:#1b2921;color:#f7f3e8;padding:0 10px;font:inherit}
+.life-slot{display:flex;align-items:center;justify-content:space-between;width:100%;margin:8px 0;padding:12px;border:1px solid #405147;border-radius:14px;background:#1b2921;color:#f7f3e8;font:inherit}
+.life-slot b{display:block}.life-slot small{color:#b9c8be}
+.life-slot.active{border-color:#e4b75a}
 #money{font-weight:800;color:#ffd36a;font-size:14px}
 #time{color:#dce7df;font-size:12px;margin-top:2px}
+#needPanel{display:flex;align-items:center;gap:7px;margin-top:5px;font-size:11px;color:#e8f1e5}
+#hungerBar{height:6px;width:58px;border-radius:4px;background:#34443a;overflow:hidden}
+#hungerBar i{display:block;width:80%;height:100%;background:#7bed9f}
 #quest{position:fixed;z-index:5;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 102px);max-width:520px;margin:auto;background:rgba(18,27,23,.94);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:10px 12px;box-shadow:0 10px 28px #0005;pointer-events:none}
 #quest b{display:block;font-size:13px;color:#ffe3a1}
 #quest span{display:block;font-size:12px;line-height:1.35;margin-top:3px;color:#eef5f0}
@@ -38,6 +48,9 @@ header{position:fixed;z-index:5;left:12px;right:12px;top:calc(env(safe-area-inse
 .career b{display:block;font-size:17px}
 .career span{display:block;color:#b9c8be;font-size:12px;margin-top:4px;line-height:1.35}
 .career small{display:block;color:#e4b75a;margin-top:5px;font-weight:800}
+.finance-btn{width:100%;margin:7px 0;padding:12px;border:1px solid #405147;border-radius:13px;background:#1b2921;color:#f7f3e8;font-weight:750;text-align:left}
+.finance-btn:disabled{opacity:.4}
+.finance-note{color:#b9c8be;font-size:13px;line-height:1.45}
 #mapCanvas{width:100%;height:min(55vh,420px);border-radius:18px;border:1px solid #405147;background:#7faa75;touch-action:none}
 .row{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #314139;padding:12px 0}
 .row b{font-size:14px}.row span{color:#b9c8be;font-size:12px}
@@ -46,15 +59,23 @@ header{position:fixed;z-index:5;left:12px;right:12px;top:calc(env(safe-area-inse
 #toast{position:fixed;z-index:15;left:50%;top:calc(env(safe-area-inset-top,0px) + 86px);transform:translate(-50%,-12px);background:#e4b75a;color:#17231d;border-radius:12px;padding:9px 14px;font-size:13px;font-weight:850;opacity:0;transition:.25s;pointer-events:none;white-space:nowrap}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 button{font-family:inherit}
+@media(max-width:380px){
+ .hud-right{gap:4px}
+ .icon-btn{width:39px;height:39px}
+ #hungerBar{width:40px}
+ #needPanel{font-size:10px}
+}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <header>
- <div class="hud" id="status"><strong id="jobName">Noch kein Beruf</strong><small id="money">0 €</small><div id="time">08:00</div></div>
+ <div class="hud" id="status"><strong id="jobName">Noch kein Beruf</strong><small id="money">0 €</small><div id="time">08:00</div><div id="needPanel"><span id="hungerText">Sättigung 80%</span><div id="hungerBar"><i id="hungerFill"></i></div></div></div>
  <div class="hud-right">
   <button class="icon-btn" id="mapBtn" aria-label="Karte">⌖</button>
   <button class="icon-btn" id="journalBtn" aria-label="Journal">▤</button>
+  <button class="icon-btn" id="eatBtn" aria-label="Mahlzeit essen" title="Mahlzeit essen" disabled>🥪</button>
+   <button class="icon-btn" id="lifeBtn" aria-label="Meine Leben">👤</button>
   <a class="icon-btn" href="index.html" aria-label="Zurück">‹</a>
  </div>
 </header>
@@ -65,9 +86,26 @@ button{font-family:inherit}
 
 <div class="overlay" id="careerOverlay">
  <div class="panel">
-  <h1>Wähle deinen Beruf</h1>
-  <p class="lead">Dein Arbeitstag startet in einer lebendigen Kleinstadt. Erfülle Aufträge und baue deinen Beruf aus.</p>
+  <h1>Neues Leben</h1>
+  <p class="lead">Gestalte deinen Charakter und wähle deinen ersten Beruf.</p>
+  <div class="life-fields">
+   <label>Name<input id="lifeName" value="Alex" maxlength="24"></label>
+   <label>Alter<input id="lifeAge" type="number" min="18" max="80" value="24"></label>
+   <label>Geschlecht<select id="lifeGender"><option>Frau</option><option>Mann</option><option>Divers</option></select></label>
+   <label>Eigenschaft<select id="lifeTrait"><option value="ausgeglichen">Ausgeglichen</option><option value="aktiv">Aktiv</option><option value="gesellig">Gesellig</option><option value="vorsichtig">Vorsichtig</option></select></label>
+  </div>
+  <h3>Beruf auswählen</h3>
   <div id="careers"></div>
+ </div>
+</div>
+
+<div class="overlay" id="lifeOverlay">
+ <div class="panel">
+  <button class="icon-btn close" id="closeLife">×</button>
+  <h1>Meine Leben</h1>
+  <p class="lead">Jedes Leben besitzt eigene Finanzen, Beziehungen und Fortschritte.</p>
+  <div id="lifeSlots"></div>
+  <button class="career" id="newLife" style="min-height:58px;justify-content:center">Neues Leben erstellen</button>
  </div>
 </div>
 
@@ -93,6 +131,16 @@ button{font-family:inherit}
  </div>
 </div>
 
+<div class="overlay" id="bankOverlay">
+ <div class="panel">
+  <button class="icon-btn close" id="closeBank">×</button>
+  <h1>Stadtbank</h1>
+  <p class="lead">Kreditrahmen bis 2.000 €. Auf offene Kredite fallen täglich 2 % Zinsen an.</p>
+  <div id="bankInfo"></div>
+  <div id="bankActions"></div>
+ </div>
+</div>
+
 <script>
 (function(){
 "use strict";
@@ -103,7 +151,7 @@ var careers={
  farmer:{name:'Landwirt',emoji:'🌾',color:'#7fa94b',spawn:{x:330,y:970},start:'Feldhof',
   missions:[
    {title:'Ernte einladen',text:'Lade drei Gemüsekisten auf den Anhänger.',x:330,y:970,type:'pickup',reward:180,xp:25},
-   {title:'Lieferung zum Markt',text:'Bringe die Ernte zum Wochenmarkt.',x:1470,y:460,type:'deliver',reward:260,xp:35},
+   {title:'Lieferung zum Markt',text:'Bringe die Ernte zum Wochenmarkt.',x:1040,y:490,type:'deliver',reward:260,xp:35},
    {title:'Traktor tanken',text:'Fahre zum Hof und tanke den Dieseltank.',x:330,y:970,type:'service',reward:220,xp:40}
   ]},
  courier:{name:'Paketbotin',emoji:'📦',color:'#dfb15b',spawn:{x:840,y:650},start:'Logistikzentrum',
@@ -125,9 +173,34 @@ var careers={
    {title:'Einsatz abschließen',text:'Melde dich wieder auf der Rettungswache.',x:1120,y:560,type:'deliver',reward:220,xp:50}
   ]}
 };
-var S={career:null,money:0,xp:0,level:1,mission:0,player:{x:900,y:650},time:480,day:1};
-try{var old=JSON.parse(localStorage.getItem(saveKey));if(old&&old.career&&careers[old.career])S=Object.assign(S,old)}catch(e){}
+var lifeKey='stadtleben_lives_v1';
+var activeLifeKey='stadtleben_active_life';
+var S={lifeName:'',age:24,gender:'Divers',trait:'ausgeglichen',career:null,money:0,bank:250,cash:50,xp:0,level:1,mission:0,player:{x:900,y:650},time:480,day:1,hunger:80,thirst:85,tired:90,hygiene:85,health:100,mood:80,social:55,food:0,debt:0,rent:0,utilities:0,home:'Wohnmobil',vehicle:null,vehicleFuel:100,billsPaid:0,weather:'Sonnig'};
+var lives=[],activeLifeId='';
+try{
+ lives=JSON.parse(localStorage.getItem(lifeKey)||'[]');
+ activeLifeId=localStorage.getItem(activeLifeKey)||'';
+ var old=JSON.parse(localStorage.getItem(saveKey)||'null');
+ if(Array.isArray(lives)&&lives.length){
+  var found=lives.find(function(v){return v.id===activeLifeId})||lives[0];
+  S=Object.assign(S,found.data);activeLifeId=found.id;
+ }else if(old&&old.career&&careers[old.career]){
+  S=Object.assign(S,old);activeLifeId='leben-1';
+  lives=[{id:activeLifeId,name:S.lifeName||careers[S.career].name,age:S.age||24,data:JSON.parse(JSON.stringify(S))}];
+  localStorage.setItem(lifeKey,JSON.stringify(lives));localStorage.setItem(activeLifeKey,activeLifeId);
+ }
+}catch(e){}
 if(!Number.isFinite(S.day)||S.day<1)S.day=1;
+if(!Number.isFinite(S.hunger))S.hunger=80;
+if(!Number.isFinite(S.food)||S.food<0)S.food=0;
+if(!Number.isFinite(S.debt)||S.debt<0)S.debt=0;
+S.hunger=Math.max(0,Math.min(100,S.hunger));
+var SHOP={x:1470,y:450},BANK={x:790,y:475},FOOD_PRICE=35,MEAL_RESTORE=45,CREDIT_LIMIT=2000;
+var HOME={x:260,y:840},CAFE={x:1320,y:420},PARK={x:220,y:520},CLINIC={x:1320,y:980};
+['thirst','tired','hygiene','health','mood','social','rent','utilities','billsPaid','bank','cash','vehicleFuel'].forEach(function(k){
+ if(!Number.isFinite(S[k]))S[k]=k==='thirst'?85:k==='tired'?90:k==='hygiene'?85:k==='health'?100:k==='mood'?80:k==='social'?55:k==='rent'?0:k==='utilities'?0:k==='billsPaid'?0:k==='bank'?250:k==='cash'?50:k==='vehicleFuel'?100:0;
+});
+S.weather=S.weather||'Sonnig';
 var keys={},joy={x:0,y:0,active:false},camera={x:0,y:0},last=0,toastTimer=0,saveElapsed=0;
 var roads=[{x:0,y:490,w:1800,h:180},{x:780,y:0,w:210,h:1200},{x:0,y:920,w:1800,h:150},{x:400,y:0,w:150,h:1200},{x:0,y:240,w:1800,h:130},{x:1450,y:0,w:180,h:1200}];
 var buildings=[
@@ -156,7 +229,17 @@ function resize(){
  cv.width=Math.round(WV*DPR);cv.height=Math.round(HV*DPR);ctx.setTransform(DPR,0,0,DPR,0,0);
 }
 window.addEventListener('resize',resize);resize();
-function save(){try{localStorage.setItem(saveKey,JSON.stringify(S));localStorage.setItem('stadtleben_level',S.level)}catch(e){}}
+function save(){
+ try{
+  localStorage.setItem(saveKey,JSON.stringify(S));localStorage.setItem('stadtleben_level',S.level);
+  if(activeLifeId){
+   var slot=lives.find(function(v){return v.id===activeLifeId});
+   if(slot){slot.name=S.lifeName||careers[S.career].name;slot.age=S.age||24;slot.data=JSON.parse(JSON.stringify(S))}
+   else lives.push({id:activeLifeId,name:S.lifeName||'Neues Leben',age:S.age||24,data:JSON.parse(JSON.stringify(S))});
+   localStorage.setItem(lifeKey,JSON.stringify(lives));localStorage.setItem(activeLifeKey,activeLifeId);
+  }
+ }catch(e){}
+}
 window.addEventListener('pagehide',save);
 function toast(t){var el=document.getElementById('toast');el.textContent=t;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),2200)}
 
@@ -169,8 +252,13 @@ function buildCareers(){
  });
 }
 function choose(k){
- S={career:k,money:0,xp:0,level:1,mission:0,time:480,day:1,player:{x:careers[k].spawn.x,y:careers[k].spawn.y}};
- save();document.getElementById('careerOverlay').classList.remove('show');toast(careers[k].name+' gestartet');updateHUD();
+ var name=(document.getElementById('lifeName').value.trim()||'Alex');
+ var age=Math.max(18,Math.min(80,parseInt(document.getElementById('lifeAge').value)||24));
+ var gender=document.getElementById('lifeGender').value;
+ var trait=document.getElementById('lifeTrait').value;
+ S={lifeName:name,age:age,gender:gender,trait:trait,career:k,money:0,bank:250,cash:50,xp:0,level:1,mission:0,time:480,day:1,hunger:80,thirst:85,tired:90,hygiene:85,health:100,mood:80,social:55,food:0,debt:0,rent:0,utilities:0,home:'Wohnmobil',vehicle:null,vehicleFuel:100,billsPaid:0,weather:'Sonnig',player:{x:careers[k].spawn.x,y:careers[k].spawn.y}};
+ if(!activeLifeId)activeLifeId='leben-'+Date.now();
+ save();document.getElementById('careerOverlay').classList.remove('show');toast(name+' beginnt als '+careers[k].name);updateHUD();
 }
 buildCareers();
 if(!S.career)document.getElementById('careerOverlay').classList.add('show');
@@ -178,13 +266,29 @@ else document.getElementById('careerOverlay').classList.remove('show');
 
 function updateHUD(){
  var c=careers[S.career];if(!c)return;
- document.getElementById('jobName').textContent=c.name+' · Stufe '+S.level;
- document.getElementById('money').textContent=S.money.toLocaleString('de-DE')+' €';
+ document.getElementById('jobName').textContent=(S.lifeName||'Neues Leben')+' · '+c.name;
+ document.getElementById('money').textContent=S.cash.toLocaleString('de-DE')+' € Bargeld · '+S.bank.toLocaleString('de-DE')+' € Konto';
  var wholeTime=Math.floor(S.time),h=Math.floor(wholeTime/60)%24,m=String(wholeTime%60).padStart(2,'0');
- document.getElementById('time').textContent='Tag '+S.day+' · '+String(h).padStart(2,'0')+':'+m;
+ document.getElementById('time').textContent='Tag '+S.day+' · '+String(h).padStart(2,'0')+':'+m+' · '+S.weather;
+ document.getElementById('hungerText').textContent='Essen '+Math.round(S.hunger)+'% · Durst '+Math.round(S.thirst)+'%';
+ document.getElementById('hungerFill').style.width=S.hunger+'%';
+ document.getElementById('hungerFill').style.background=S.hunger<25?'#ff6b5e':S.hunger<50?'#ffc857':'#7bed9f';
+ document.getElementById('eatBtn').disabled=S.food<1||S.hunger>=100;
+ document.getElementById('eatBtn').textContent='🥪'+S.food;
+ document.getElementById('eatBtn').setAttribute('aria-label',S.food+' Mahlzeiten, essen');
+ document.getElementById('eatBtn').title=S.food<1?'Keine Mahlzeit dabei':S.hunger>=100?'Du bist satt':'Mahlzeit essen ('+S.food+')';
  var mi=c.missions[S.mission],done=S.mission>=c.missions.length;
- if(done){document.getElementById('qTitle').textContent='Arbeitsabend abgeschlossen';document.getElementById('qText').textContent='Weitere Aufträge sind morgen wieder verfügbar.';document.getElementById('action').disabled=true}
- else{document.getElementById('qTitle').textContent=(S.mission+1)+'. '+mi.title;document.getElementById('qText').textContent=mi.text;document.getElementById('action').disabled=!near(mi.x,mi.y,70)}
+ var act=document.getElementById('action'),atShop=near(SHOP.x,SHOP.y,65),atBank=near(BANK.x,BANK.y,65);
+ var atHome=near(HOME.x,HOME.y,70),atCafe=near(CAFE.x,CAFE.y,65),atPark=near(PARK.x,PARK.y,65),atClinic=near(CLINIC.x,CLINIC.y,65);
+ if(done){document.getElementById('qTitle').textContent='Arbeitsabend abgeschlossen';document.getElementById('qText').textContent='Weitere Aufträge sind morgen wieder verfügbar.'}
+ else{document.getElementById('qTitle').textContent=(S.mission+1)+'. '+mi.title;document.getElementById('qText').textContent=S.hunger<=0?'Du bist zu hungrig zum Arbeiten. Kaufe Essen im Supermarkt oder nimm einen Kredit bei der Bank auf.':mi.text}
+ if(atShop){act.textContent='Laden';act.disabled=false}
+ else if(atBank){act.textContent='Bank';act.disabled=false}
+ else if(atHome){act.textContent='Zuhause';act.disabled=false}
+ else if(atCafe){act.textContent='Café';act.disabled=false}
+ else if(atPark){act.textContent='Treffen';act.disabled=false}
+ else if(atClinic){act.textContent='Klinik';act.disabled=false}
+ else{act.textContent='Aktion';act.disabled=done||S.hunger<=0||!near(mi.x,mi.y,70)}
 }
 function near(x,y,r){return Math.hypot(S.player.x-x,S.player.y-y)<r}
 
@@ -200,12 +304,68 @@ document.getElementById('action').addEventListener('pointerdown',function(e){e.p
 
 function action(){
  if(!S.career)return;
+ if(near(SHOP.x,SHOP.y,65)){buyFood();return}
+ if(near(BANK.x,BANK.y,65)){openBank();return}
+ if(near(HOME.x,HOME.y,70)){openHome();return}
+ if(near(CAFE.x,CAFE.y,65)){socialActivity('Gemeinsam essen gehen',18,15);return}
+ if(near(PARK.x,PARK.y,65)){socialActivity('Mit Freunden treffen',12,20);return}
+ if(near(CLINIC.x,CLINIC.y,65)){visitClinic();return}
+ if(S.hunger<=0){toast('Zu hungrig zum Arbeiten. Kauf Essen im Supermarkt.');return}
  var c=careers[S.career],mi=c.missions[S.mission];if(!mi||!near(mi.x,mi.y,70))return;
- S.money+=mi.reward;S.xp+=mi.xp;
+ S.bank+=mi.reward;S.cash+=Math.round(mi.reward*.15);S.xp+=mi.xp;
  var levels=0,need=S.level*100;
  while(S.xp>=need){S.xp-=need;S.level++;levels++;need=S.level*100}
  S.mission++;S.time+=35;save();updateHUD();
  toast(mi.reward+' € · '+mi.xp+' XP'+(levels?' · Stufe '+S.level+' erreicht':''));
+}
+function buyFood(){
+ if(S.food>=10){toast('Dein Vorrat ist voll (10 Mahlzeiten).');return}
+ if(S.cash<FOOD_PRICE){toast('Eine Mahlzeit kostet '+FOOD_PRICE+' € Bargeld.');return}
+ S.cash-=FOOD_PRICE;S.food++;save();updateHUD();toast('Eingekauft: 1 Mahlzeit · −'+FOOD_PRICE+' €');
+}
+function eat(){
+ if(S.food<1){toast('Du hast nichts zu essen dabei. Kauf etwas im Supermarkt.');return}
+ if(S.hunger>=100){toast('Du bist schon satt.');return}
+ S.food--;S.hunger=Math.min(100,S.hunger+MEAL_RESTORE);save();updateHUD();toast('Mahlzeit gegessen · Sättigung +'+MEAL_RESTORE+'%');
+}
+function openBank(){document.getElementById('bankOverlay').classList.add('show');renderBank()}
+function renderBank(){
+ var remaining=Math.max(0,CREDIT_LIMIT-S.debt);
+ document.getElementById('bankInfo').innerHTML='<div class="row"><b>Bargeld</b><span>'+S.cash.toLocaleString('de-DE')+' €</span></div><div class="row"><b>Bankkonto</b><span>'+S.bank.toLocaleString('de-DE')+' €</span></div><div class="row"><b>Offener Kredit</b><span>'+S.debt.toLocaleString('de-DE')+' €</span></div><div class="row"><b>Noch verfügbar</b><span>'+remaining.toLocaleString('de-DE')+' €</span></div>';
+ var loans=[250,500,1000].map(function(n){return'<button class="finance-btn" data-loan="'+n+'" '+(n>remaining?'disabled':'')+'>Kredit aufnehmen: '+n+' €</button>'}).join('');
+ var repayments=[100,250,500].map(function(n){return'<button class="finance-btn" data-repay="'+n+'" '+(!S.debt||S.bank<=0?'disabled':'')+'>Kredit zurückzahlen: bis zu '+n+' €</button>'}).join('');
+ document.getElementById('bankActions').innerHTML='<h3>Kredit aufnehmen</h3>'+loans+'<p class="finance-note">Zinsen: 2 % pro Spieltag. Rückzahlung ist jederzeit möglich.</p><h3>Rechnungen</h3><button class="finance-btn" data-pay-bill '+(!S.utilities?'disabled':'')+'>Nebenkosten bezahlen: '+S.utilities+' €</button><h3>Kredit zurückzahlen</h3>'+repayments;
+}
+
+function openHome(){
+ var panel=document.getElementById('journalOverlay');
+ panel.classList.add('show');
+ var old=document.getElementById('journalStats').innerHTML;
+ document.getElementById('journalStats').innerHTML=
+  '<div class="row"><b>Wohnung</b><span>'+S.home+'</span></div>'+
+  '<div class="row"><b>Monatsmiete</b><span>'+S.rent+' €</span></div>'+
+  '<div class="row"><b>Nebenkosten offen</b><span>'+S.utilities+' €</span></div>'+
+  '<button class="finance-btn" id="rentSmall">Kleine Wohnung mieten · 650 € Miete</button>'+
+  '<button class="finance-btn" id="buyHome">Eigenheim kaufen · 45.000 €</button>'+
+  '<button class="finance-btn" id="sleepAction">Schlafen · Müdigkeit +35</button>'+
+  '<button class="finance-btn" id="washAction">Duschen · Hygiene +40</button>'+
+  '<button class="finance-btn" id="drinkAction">Trinken · Durst +35</button>';
+ document.getElementById('sleepAction').onclick=function(){S.tired=Math.min(100,S.tired+35);S.time+=240;if(S.time>=1440){S.time-=960;S.day++;S.mission=0}save();updateHUD();toast('Ausgeruht · Müdigkeit steigt');};
+ document.getElementById('washAction').onclick=function(){if(S.home==='Wohnmobil'){S.hygiene=Math.min(100,S.hygiene+25);toast('Kleines Waschbecken genutzt')}else{S.hygiene=Math.min(100,S.hygiene+40);toast('Dusche genutzt')}save();updateHUD();};
+ document.getElementById('drinkAction').onclick=function(){S.thirst=Math.min(100,S.thirst+35);save();updateHUD();toast('Getrunken · Durst gesättigt');};
+ document.getElementById('rentSmall').onclick=function(){if(S.rent>0&&S.home==='Kleine Wohnung'){toast('Du wohnst bereits dort.');return}S.home='Kleine Wohnung';S.rent=650;save();openJournal();openHome();toast('Kleine Wohnung gemietet')};
+ document.getElementById('buyHome').onclick=function(){if(S.bank<45000){toast('45.000 € auf dem Bankkonto nötig.');return}S.bank-=45000;S.home='Eigenheim';S.rent=0;save();openJournal();openHome();toast('Eigenheim gekauft')};
+ void old;
+}
+function socialActivity(name,moodGain,socialGain){
+ S.mood=Math.min(100,S.mood+moodGain);S.social=Math.min(100,S.social+socialGain);S.thirst=Math.max(0,S.thirst-5);
+ save();updateHUD();toast(name+' · Stimmung und Kontakte verbessert');
+}
+function visitClinic(){
+ if(S.bank<80&&S.cash<80){toast('Eine Untersuchung kostet 80 €.');return}
+ if(S.cash>=80)S.cash-=80;else S.bank-=80;
+ S.health=Math.min(100,S.health+35);S.mood=Math.min(100,S.mood+5);
+ save();updateHUD();toast('Gesundheitscheck · Gesundheit verbessert');
 }
 
 function rectHit(nx,ny,oldX,oldY){
@@ -229,11 +389,32 @@ function update(dt){
  var dx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+joy.x;
  var dy=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0)+joy.y;
  var l=Math.hypot(dx,dy);if(l>1){dx/=l;dy/=l}
- var speed=150*(1+Math.min(S.level,5)*.025),nx=S.player.x+dx*speed*dt,ny=S.player.y+dy*speed*dt;
+ var hungerFactor=S.hunger<10?.55:S.hunger<25?.75:1;
+ var speed=150*(1+Math.min(S.level,5)*.025)*hungerFactor,nx=S.player.x+dx*speed*dt,ny=S.player.y+dy*speed*dt;
+ if(S.vehicle==='Gebrauchtwagen'&&S.vehicleFuel>0&&(dx||dy)){S.vehicleFuel=Math.max(0,S.vehicleFuel-dt*.45);if(S.vehicleFuel<=0)toast('Der Tank ist leer')}
  if(!rectHit(nx,S.player.y,S.player.x,S.player.y))S.player.x=nx;
  if(!rectHit(S.player.x,ny,S.player.x,S.player.y))S.player.y=ny;
  S.time+=dt*.8;
- if(S.time>=1440){S.time=480;S.day++;S.mission=0;save();toast('Tag '+S.day+' beginnt · neue Aufträge')}
+ S.hunger=Math.max(0,S.hunger-dt*.8/60*2.4);
+ S.thirst=Math.max(0,S.thirst-dt*.8/60*3.2);
+ S.tired=Math.max(0,S.tired-dt*.8/60*1.7);
+ S.hygiene=Math.max(0,S.hygiene-dt*.8/60*.8);
+ S.health=Math.max(0,S.health-(S.hunger<10||S.thirst<10?.035:0)*dt);
+ S.mood=Math.max(0,Math.min(100,S.mood+(S.social>60?.002:-.002)*dt));
+ if(S.time>=1440){
+  S.time=480;S.day++;S.mission=0;
+  S.hunger=Math.max(0,S.hunger-8*2.4);
+  S.thirst=Math.max(0,S.thirst-18);
+  S.tired=Math.max(0,S.tired-12);
+  S.hygiene=Math.max(0,S.hygiene-10);
+  S.weather=['Sonnig','Bewölkt','Regnerisch','Heiß','Windig'][S.day%5];
+  S.utilities+=18;
+  if(S.day%30===0&&S.rent>0){
+   S.bank-=S.rent;S.mood=Math.max(0,S.mood-8);S.billsPaid++;
+  }
+  var interest=S.debt?Math.ceil(S.debt*.02):0;S.debt+=interest;
+  save();toast('Tag '+S.day+' beginnt · neue Aufträge'+(interest?' · '+interest+' € Zinsen':''));
+ }
  saveElapsed+=dt;if(saveElapsed>=2){saveElapsed=0;save()}
  camera.x+=(S.player.x-camera.x)*Math.min(1,dt*5);camera.y+=(S.player.y-camera.y)*Math.min(1,dt*5);
  camera.x=Math.max(WV/2,Math.min(W-WV/2,camera.x));camera.y=Math.max(HV/2,Math.min(H-HV/2,camera.y));
@@ -256,10 +437,23 @@ function draw(){
  buildings.forEach(function(b){ctx.fillRect(b.x+8,b.y+10,b.w,b.h);ctx.fillStyle=b.color;ctx.fillRect(b.x,b.y,b.w,b.h);ctx.fillStyle='#5f7068';ctx.fillRect(b.x+b.w*.32,b.y+b.h*.55,b.w*.36,b.h*.45);ctx.fillStyle='#dce9df';ctx.fillRect(b.x+b.w*.35,b.y+b.h*.58,b.w*.30,b.h*.09);ctx.fillStyle='#5c5544';ctx.font='bold 15px system-ui';ctx.textAlign='center';ctx.fillText(b.name,b.x+b.w/2,b.y+b.h*.28);ctx.fillStyle='#91a88e'});
  trees.forEach(function(t){ctx.fillStyle='#526f46';ctx.beginPath();ctx.arc(t.x+3,t.y+4,15*t.s,0,7);ctx.fill();ctx.fillStyle='#668c50';ctx.beginPath();ctx.arc(t.x,t.y,13*t.s,0,7);ctx.fill()});
  cars.forEach(function(v){ctx.fillStyle='#4a514d';ctx.fillRect(v.x-10,v.y+v.s*.15,v.s,30);ctx.fillStyle=v.color;ctx.fillRect(v.x,v.y,v.s,24);ctx.fillStyle='#b9d1d6';ctx.fillRect(v.x+(v.dir>0?v.s*.63:6),v.y+4,v.s*.23,12)});
+ drawServicePoint(SHOP.x,SHOP.y,'#7bed9f','S');
+ drawServicePoint(BANK.x,BANK.y,'#ffd36a','€');
+ drawServicePoint(HOME.x,HOME.y,'#c8a983','⌂');
+ drawServicePoint(CAFE.x,CAFE.y,'#d9a5a0','☕');
+ drawServicePoint(PARK.x,PARK.y,'#90c994','♟');
+ drawServicePoint(CLINIC.x,CLINIC.y,'#dc6b64','+');
  drawQuest();
  drawPlayer();
  ctx.restore();
  requestAnimationFrame(loop);
+}
+function drawServicePoint(x,y,color,label){
+ ctx.save();
+ ctx.fillStyle='#14221bbd';ctx.beginPath();ctx.arc(x,y,17,0,7);ctx.fill();
+ ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,13,0,7);ctx.fill();
+ ctx.fillStyle='#17231d';ctx.font='bold 15px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(label,x,y+1);
+ ctx.restore();
 }
 function drawQuest(){
  if(!S.career)return;var c=careers[S.career],mi=c.missions[S.mission];if(!mi)return;
@@ -282,21 +476,84 @@ function openMap(){
  document.getElementById('mapOverlay').classList.add('show');var mc=document.getElementById('mapCanvas'),mctx=mc.getContext('2d'),r=mc.getBoundingClientRect(),d=Math.min(window.devicePixelRatio||1,2);mc.width=r.width*d;mc.height=r.height*d;mctx.setTransform(d,0,0,d,0,0);
  var mw=mc.width/d,mh=mc.height/d,sx=mw/W,sy=mh/H;mctx.fillStyle='#77a66d';mctx.fillRect(0,0,mw,mh);mctx.fillStyle='#a9b0a8';roads.forEach(function(v){mctx.fillRect(v.x*sx,v.y*sy,v.w*sx,v.h*sy)});
  buildings.forEach(function(v){mctx.fillStyle='#d0b18a';mctx.fillRect(v.x*sx,v.y*sy,v.w*sx,v.h*sy)});
+ [[SHOP,'#7bed9f'],[BANK,'#ffd36a'],[HOME,'#c8a983'],[CAFE,'#d9a5a0'],[PARK,'#90c994'],[CLINIC,'#dc6b64']].forEach(function(p){mctx.fillStyle=p[1];mctx.beginPath();mctx.arc(p[0].x*sx,p[0].y*sy,6,0,7);mctx.fill()});
  if(S.career){var c=careers[S.career],mi=c.missions[S.mission];if(mi){mctx.fillStyle=c.color;mctx.beginPath();mctx.arc(mi.x*sx,mi.y*sy,7,0,7);mctx.fill();mctx.strokeStyle='#fff';mctx.stroke()}
  mctx.fillStyle='#e8f1e5';mctx.strokeStyle='#263b31';mctx.lineWidth=2;mctx.beginPath();mctx.arc(S.player.x*sx,S.player.y*sy,5,0,7);mctx.fill();mctx.stroke()}
- document.getElementById('mapLegend').innerHTML='<span style="color:'+(S.career?careers[S.career].color:'#e4b75a')+'">● Auftrag</span>　<span style="color:#e8f1e5">● Deine Position</span>';
+ document.getElementById('mapLegend').innerHTML='<span style="color:'+(S.career?careers[S.career].color:'#e4b75a')+'">● Auftrag</span>　<span style="color:#e8f1e5">● Deine Position</span>　<span style="color:#7bed9f">● Supermarkt</span>　<span style="color:#ffd36a">● Bank</span>　<span style="color:#c8a983">● Zuhause</span>　<span style="color:#d9a5a0">● Café</span>　<span style="color:#90c994">● Park</span>　<span style="color:#dc6b64">● Klinik</span>';
 }
 function openJournal(){
  var c=careers[S.career];document.getElementById('journalOverlay').classList.add('show');if(!c)return;
  var need=S.level*100;document.getElementById('xpBar').style.width=Math.min(100,S.xp/need*100)+'%';
- document.getElementById('journalStats').innerHTML='<div class="row"><b>Beruf</b><span>'+c.name+'</span></div><div class="row"><b>Kontostand</b><span>'+S.money.toLocaleString('de-DE')+' €</span></div><div class="row"><b>Berufsstufe</b><span>'+S.level+'</span></div>';
+ document.getElementById('journalStats').innerHTML=
+  '<div class="row"><b>Person</b><span>'+S.lifeName+' · '+S.age+' · '+S.gender+'</span></div>'+
+  '<div class="row"><b>Eigenschaft</b><span>'+S.trait+'</span></div>'+
+  '<div class="row"><b>Beruf</b><span>'+c.name+'</span></div>'+
+  '<div class="row"><b>Bargeld</b><span>'+S.cash.toLocaleString('de-DE')+' €</span></div>'+
+  '<div class="row"><b>Bankkonto</b><span>'+S.bank.toLocaleString('de-DE')+' €</span></div>'+
+  '<div class="row"><b>Offener Kredit</b><span>'+S.debt.toLocaleString('de-DE')+' €</span></div>'+
+  '<div class="row"><b>Zuhause</b><span>'+S.home+'</span></div>'+
+  '<div class="row"><b>Bedürfnisse</b><span>Hunger '+Math.round(S.hunger)+' · Durst '+Math.round(S.thirst)+' · Müdigkeit '+Math.round(S.tired)+'</span></div>'+
+  '<div class="row"><b>Gesundheit / Stimmung</b><span>'+Math.round(S.health)+' % / '+Math.round(S.mood)+' %</span></div>'+
+  '<div class="row"><b>Offene Nebenkosten</b><span>'+S.utilities+' €</span></div>'+
+  '<div class="row"><b>Berufsstufe</b><span>'+S.level+'</span></div>';
  document.getElementById('missionList').innerHTML=c.missions.map(function(m,i){var done=i<S.mission?'✓':'○';return'<div class="row"><b>'+done+' '+m.title+'</b><span>'+m.reward+' €</span></div>'}).join('');
+ if(!S.vehicle){
+  document.getElementById('missionList').innerHTML+='<button class="finance-btn" id="buyBike">Fahrrad kaufen · 350 €</button><button class="finance-btn" id="buyCar">Gebrauchtwagen kaufen · 1.500 €</button>';
+  setTimeout(function(){
+   var bike=document.getElementById('buyBike'),car=document.getElementById('buyCar');
+   if(bike)bike.onclick=function(){if(S.bank<350){toast('350 € auf dem Bankkonto nötig.');return}S.bank-=350;S.vehicle='Fahrrad';S.vehicleFuel=100;save();openJournal();toast('Fahrrad gekauft')};
+   if(car)car.onclick=function(){if(S.bank<1500){toast('1.500 € auf dem Bankkonto nötig.');return}S.bank-=1500;S.vehicle='Gebrauchtwagen';S.vehicleFuel=100;save();openJournal();toast('Gebrauchtwagen gekauft')};
+  },0);
+ }else{
+  document.getElementById('missionList').innerHTML+='<div class="row"><b>Fahrzeug</b><span>'+S.vehicle+' · Kraftstoff '+Math.round(S.vehicleFuel)+' %</span></div>';
+ }
 }
 document.getElementById('mapBtn').onclick=openMap;
 document.getElementById('journalBtn').onclick=openJournal;
+document.getElementById('eatBtn').onclick=eat;
 document.getElementById('closeMap').onclick=()=>document.getElementById('mapOverlay').classList.remove('show');
 document.getElementById('closeJournal').onclick=()=>document.getElementById('journalOverlay').classList.remove('show');
-document.getElementById('resetSave').onclick=function(){S={career:null,money:0,xp:0,level:1,mission:0,time:480,day:1,player:{x:900,y:650}};save();document.getElementById('journalOverlay').classList.remove('show');document.getElementById('careerOverlay').classList.add('show')};
+document.getElementById('closeBank').onclick=()=>document.getElementById('bankOverlay').classList.remove('show');
+document.getElementById('closeLife').onclick=()=>document.getElementById('lifeOverlay').classList.remove('show');
+document.getElementById('lifeBtn').onclick=openLifeMenu;
+document.getElementById('lifeSlots').onclick=function(e){
+ var b=e.target.closest('[data-life]');if(!b)return;
+ var slot=lives.find(function(v){return v.id===b.dataset.life});if(!slot)return;
+ activeLifeId=slot.id;S=Object.assign({},S,slot.data||{});save();document.getElementById('lifeOverlay').classList.remove('show');updateHUD();toast((S.lifeName||'Leben')+' aktiviert');
+};
+document.getElementById('newLife').onclick=function(){
+ document.getElementById('lifeOverlay').classList.remove('show');
+ S={career:null,money:0,bank:250,cash:50,xp:0,level:1,mission:0,player:{x:900,y:650},time:480,day:1,hunger:80,thirst:85,tired:90,hygiene:85,health:100,mood:80,social:55,food:0,debt:0,rent:0,utilities:0,home:'Wohnmobil',vehicle:null,vehicleFuel:100,billsPaid:0,weather:'Sonnig',lifeName:'',age:24,gender:'Divers',trait:'ausgeglichen'};
+ activeLifeId='';save();document.getElementById('careerOverlay').classList.add('show');
+};
+function openLifeMenu(){
+ document.getElementById('lifeOverlay').classList.add('show');
+ var box=document.getElementById('lifeSlots');
+ if(!lives.length){box.innerHTML='<p class="finance-note">Noch kein Leben gespeichert.</p>';return}
+ box.innerHTML=lives.map(function(v){
+  var d=v.data||{},career=d.career&&careers[d.career]?careers[d.career].name:'Noch kein Beruf';
+  var name=String(d.lifeName||v.name||'Neues Leben').replace(/[&<>"']/g,function(x){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]});
+  return '<button class="life-slot '+(v.id===activeLifeId?'active':'')+'" data-life="'+v.id+'"><span><b>'+name+'</b><small>'+career+' · Alter '+(d.age||v.age||24)+' · Tag '+(d.day||1)+'</small></span><b>'+((d.bank||0)+(d.cash||0)).toLocaleString('de-DE')+' €</b></button>';
+ }).join('');
+}
+document.getElementById('bankActions').onclick=function(e){
+ var b=e.target.closest('button');if(!b)return;
+ if('payBill' in b.dataset){
+  if(S.bank<S.utilities){toast('Nicht genug Geld auf dem Bankkonto.');return}
+  S.bank-=S.utilities;S.utilities=0;S.mood=Math.min(100,S.mood+3);toast('Nebenkosten vollständig bezahlt.');
+ }else if(b.dataset.loan){
+  var loan=Number(b.dataset.loan);if(!Number.isFinite(loan)||loan<=0||S.debt+loan>CREDIT_LIMIT){toast('Kreditrahmen ausgeschöpft.');return}
+  S.bank+=loan;S.debt+=loan;toast(loan+' € Kredit aufgenommen.');
+ }else if(b.dataset.repay){
+  var repayment=Math.min(Number(b.dataset.repay),S.bank,S.debt);if(!Number.isFinite(repayment)||repayment<=0)return;
+  S.bank-=repayment;S.debt-=repayment;toast(repayment+' € Kredit zurückgezahlt.');
+ }
+ save();updateHUD();renderBank();
+};
+document.getElementById('resetSave').onclick=function(){
+ document.getElementById('journalOverlay').classList.remove('show');
+ document.getElementById('newLife').click();
+};
 
 updateHUD();requestAnimationFrame(loop);
 })();
