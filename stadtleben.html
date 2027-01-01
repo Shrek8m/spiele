@@ -196,7 +196,7 @@ if(!Number.isFinite(S.food)||S.food<0)S.food=0;
 if(!Number.isFinite(S.debt)||S.debt<0)S.debt=0;
 S.hunger=Math.max(0,Math.min(100,S.hunger));
 var SHOP={x:1470,y:450},BANK={x:790,y:475},FOOD_PRICE=35,MEAL_RESTORE=45,CREDIT_LIMIT=2000;
-var HOME={x:260,y:840},CAFE={x:1320,y:420},PARK={x:220,y:520},CLINIC={x:1320,y:980};
+var HOME={x:270,y:930},CAFE={x:1320,y:470},PARK={x:220,y:520},CLINIC={x:1320,y:980};
 ['thirst','tired','hygiene','health','mood','social','rent','utilities','billsPaid','bank','cash','vehicleFuel'].forEach(function(k){
  if(!Number.isFinite(S[k]))S[k]=k==='thirst'?85:k==='tired'?90:k==='hygiene'?85:k==='health'?100:k==='mood'?80:k==='social'?55:k==='rent'?0:k==='utilities'?0:k==='billsPaid'?0:k==='bank'?250:k==='cash'?50:k==='vehicleFuel'?100:0;
 });
