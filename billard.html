@@ -16,6 +16,7 @@ a,button{font:inherit;font-weight:700;color:#5de0e6;background:#151736;border:1p
 #menu h1{margin:0;text-align:center}
 #menu p{color:#9a9cc8;text-align:center;margin:0 0 8px;line-height:1.4}
 #menu button{padding:16px}
+#menu .menu-back{align-self:flex-start;padding:9px 12px;font-size:.9rem}
 #lessonMenu{display:none;width:min(420px,100%);max-height:75vh;overflow:auto}
 #lessonMenu h2{margin:0 0 4px;text-align:center}
 #lessonMenu p{margin:0 0 8px}
@@ -33,6 +34,7 @@ a,button{font:inherit;font-weight:700;color:#5de0e6;background:#151736;border:1p
 <header><a href="index.html">‹</a><div id="info"></div><button id="neu">Menü</button></header>
 <div id="wrap"><canvas id="c"></canvas></div>
 <div id="menu">
+<a id="backHall" class="menu-back" href="index.html">‹ Zurück zur Spielhalle</a>
 <h1 id="title">Billard</h1>
 <p id="msg">8-Ball: Finger irgendwo aufs Feld, nach hinten ziehen, loslassen. Je weiter du ziehst, desto härter der Stoß.</p>
 <button data-m="1">Computer: leicht</button>
@@ -413,13 +415,13 @@ function renderLessonButtons(){
 }
 function showLessonMenu(){
   document.querySelectorAll('[data-m]').forEach(b=>b.style.display='none');
-  $('openLessons').style.display='none';$('title').style.display='none';$('msg').style.display='none';
+  $('backHall').style.display='none';$('openLessons').style.display='none';$('title').style.display='none';$('msg').style.display='none';
   $('lessonMenu').style.display='block';renderLessonButtons();
 }
 $('openLessons').onclick=showLessonMenu;
 $('lessonBack').onclick=()=>{
   $('lessonMenu').style.display='none';document.querySelectorAll('[data-m]').forEach(b=>b.style.display='block');
-  $('openLessons').style.display='block';$('title').style.display='block';$('msg').style.display='block';
+  $('backHall').style.display='inline-flex';$('openLessons').style.display='block';$('title').style.display='block';$('msg').style.display='block';
 };
 $('demoLesson').onclick=demoLesson;
 $('retryLesson').onclick=()=>setupLesson(lessonIndex);
@@ -428,7 +430,7 @@ $('neu').onclick=()=>{
   clearTimeout(timer);timer=0;over=true;drag=aim=null;moving=false;demoPlaying=false;lessonGuideVisible=false;
   $('lessonPanel').style.display='none';$('lessonMenu').style.display='none';
   $('title').textContent='Billard';$('title').style.display='block';$('msg').style.display='block';
-  document.querySelectorAll('[data-m]').forEach(b=>b.style.display='block');$('openLessons').style.display='block';
+  $('backHall').style.display='inline-flex';document.querySelectorAll('[data-m]').forEach(b=>b.style.display='block');$('openLessons').style.display='block';
   $('menu').style.display='flex';
 };
 addEventListener('resize',fit);
