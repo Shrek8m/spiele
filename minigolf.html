@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Mini-Golf</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#0a0b1e;color:#f4f1ff;font-family:ui-rounded,-apple-system,system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) 10px env(safe-area-inset-bottom)}
+header{display:flex;justify-content:space-between;align-items:center;padding:10px 2px;font-weight:700}
+a{color:#5de0e6;text-decoration:none;font-size:1.6rem;padding:0 10px}
+#wrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+canvas{touch-action:none;border-radius:16px}
+#info{text-align:center;color:#9a9cc8;padding:8px;min-height:38px}
+#menu{position:fixed;inset:0;background:#0a0b1eee;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;text-align:center}
+button{font:inherit;font-weight:700;font-size:1.1rem;min-width:220px;padding:14px;border-radius:14px;border:1.5px solid #2a2d5c;background:#151736;color:#5de0e6}
+h1{margin:0;font-size:2.2rem}p{margin:0;color:#9a9cc8;line-height:1.6;white-space:pre-line}
+</style></head><body>
+<header><a href="index.html" aria-label="Zurück">‹</a><span id="hole"></span><span id="score"></span></header>
+<div id="wrap"><canvas id="c"></canvas></div>
+<div id="info"></div>
+<div id="menu"><h1 id="title">Mini-Golf</h1><p id="text"></p><div id="btns" style="display:grid;gap:10px"></div></div>
+<script>
+const W=360,H=560,R=7,$=i=>document.getElementById(i),cv=$('c'),g=cv.getContext('2d');
+// s=Start, h=Loch, w=Wände, sand, water, b=Bumper, m=bewegliche Wand [x,y,b,h,Weg,Tempo]
+const L=[
+ {par:2,s:[180,490],h:[180,90]},
+ {par:3,s:[180,490],h:[180,90],w:[[70,270,220,22]]},
+ {par:3,s:[70,490],h:[290,80],w:[[0,350,250,20],[110,180,250,20]]},
+ {par:3,s:[180,490],h:[180,90],sand:[[40,200,130,110],[200,330,120,80]],w:[[170,200,20,110]]},
+ {par:3,s:[180,490],h:[180,80],b:[[180,300,28],[100,200,20],[260,200,20],[110,390,18],[250,390,18]]},
+ {par:3,s:[180,500],h:[180,80],water:[[0,240,140,90],[220,240,140,90]]},
+ {par:3,s:[180,490],h:[180,80],w:[[0,270,90,20],[270,270,90,20]],m:[[130,270,100,20,90,1.4]]},
+ {par:5,s:[60,500],h:[300,80],w:[[120,140,20,420],[240,0,20,420]],sand:[[260,450,100,60]]},
+ {par:4,s:[180,505],h:[180,70],water:[[0,370,120,50],[240,370,120,50]],b:[[180,250,22]],w:[[60,140,90,18],[210,140,90,18]],m:[[20,310,80,16,120,1.8]]}
+];
+let n=1,lv=0,p=0,st=0,tot=[0],ball,last,drag=null,state='menu',t=0,scale=1;
+function fit(){const a=$('wrap');scale=Math.min(a.clientWidth/W,a.clientHeight/H);const d=devicePixelRatio||1;
+ cv.style.width=W*scale+'px';cv.style.height=H*scale+'px';cv.width=W*scale*d;cv.height=H*scale*d;g.setTransform(scale*d,0,0,scale*d,0,0)}
+addEventListener('resize',fit);
+function menu(title,text,btns){state='menu';$('title').textContent=title;$('text').textContent=text;$('btns').innerHTML='';
+ for(const[l,f]of btns){const b=document.createElement('button');b.textContent=l;b.onclick=()=>{$('menu').style.display='none';f()};$('btns').appendChild(b)}
+ $('menu').style.display='flex'}
+function best(){try{return +localStorage.getItem('golf_best')||0}catch(e){return 0}}
+function start(k){n=k;lv=0;p=0;tot=Array(n).fill(0);tee()}
+function tee(){const s=L[lv].s;ball={x:s[0],y:s[1],vx:0,vy:0};last=[...s];st=0;drag=null;state='aim';hud()}
+function hud(){$('hole').textContent='Bahn '+(lv+1)+'/9, Par '+L[lv].par;$('score').textContent=(n>1?'S'+(p+1)+': ':'')+(tot[p]+st);
+ $('info').textContent='Irgendwo tippen, zurückziehen, loslassen'}
+function walls(){const l=L[lv];return (l.w||[]).concat((l.m||[]).map(m=>[m[0]+(Math.sin(t*m[5])+1)/2*m[4],m[1],m[2],m[3]]))}
+const inside=r=>ball.x>r[0]&&ball.x<r[0]+r[2]&&ball.y>r[1]&&ball.y<r[1]+r[3];
+function bounce(nx,ny){const d=ball.vx*nx+ball.vy*ny;if(d<0){ball.vx-=1.8*d*nx;ball.vy-=1.8*d*ny}}
+function step(dt){const l=L[lv];t+=dt;
+ const moving=state==='roll';
+ if(moving){ball.x+=ball.vx*dt;ball.y+=ball.vy*dt}
+ if(ball.x<R){ball.x=R;bounce(1,0)}if(ball.x>W-R){ball.x=W-R;bounce(-1,0)}
+ if(ball.y<R){ball.y=R;bounce(0,1)}if(ball.y>H-R){ball.y=H-R;bounce(0,-1)}
+ for(const r of walls()){
+  let dx=ball.x-Math.max(r[0],Math.min(ball.x,r[0]+r[2])),dy=ball.y-Math.max(r[1],Math.min(ball.y,r[1]+r[3])),d=Math.hypot(dx,dy);
+  if(inside(r)){const o=[[ball.x-r[0],-1,0],[r[0]+r[2]-ball.x,1,0],[ball.y-r[1],0,-1],[r[1]+r[3]-ball.y,0,1]].sort((a,b)=>a[0]-b[0])[0];
+   ball.x+=o[1]*(o[0]+R);ball.y+=o[2]*(o[0]+R);bounce(o[1],o[2])}
+  else if(d<R){dx/=d;dy/=d;ball.x+=dx*(R-d);ball.y+=dy*(R-d);bounce(dx,dy)}}
+ for(const[x,y,r]of l.b||[]){let dx=ball.x-x,dy=ball.y-y,d=Math.hypot(dx,dy);
+  if(d<r+R){dx/=d;dy/=d;ball.x=x+dx*(r+R);ball.y=y+dy*(r+R);bounce(dx,dy);ball.vx+=dx*60;ball.vy+=dy*60}}
+ if(!moving)return;
+ const f=Math.exp(-((l.sand||[]).some(inside)?4.5:.9)*dt);ball.vx*=f;ball.vy*=f;
+ let v=Math.hypot(ball.vx,ball.vy);
+ if((l.water||[]).some(inside)){st++;[ball.x,ball.y]=last;ball.vx=ball.vy=0;state='aim';hud();$('info').textContent='Platsch! 1 Strafschlag';check();return}
+ const dh=Math.hypot(ball.x-l.h[0],ball.y-l.h[1]);
+ if(dh<12&&v<330){ball.x=l.h[0];ball.y=l.h[1];done(st===1?'Hole-in-One!':st<l.par?'Unter Par!':st===l.par?'Par':'Eingelocht');return}
+ if(v<9){ball.vx=ball.vy=0;state='aim';check()}else{const k=Math.max(0,v-25*dt)/v;ball.vx*=k;ball.vy*=k}}
+function check(){if(st>=8)done('Maximal 8 Schläge')}
+function done(msg){tot[p]+=st;st=0;hud();state='menu';
+ const next=()=>{if(++p<n)return tee();p=0;if(++lv<9)return tee();end()};
+ const m=p+1<n?'Weiter: Spieler '+(p+2):lv<8?'Nächste Bahn':'Ergebnis';
+ menu(msg,tot.map((v,i)=>(n>1?'Spieler '+(i+1)+': ':'Schläge: ')+v).join('\n'),[[m,next]])}
+function end(){lv=8;let text=tot.map((v,i)=>'Spieler '+(i+1)+': '+v+' Schläge').join('\n');
+ if(n===1){const b=best(),neu=!b||tot[0]<b;if(neu)try{localStorage.setItem('golf_best',tot[0])}catch(e){}
+  text=tot[0]+' Schläge (Par '+L.reduce((a,l)=>a+l.par,0)+')\n'+(neu?'Neuer Rekord!':'Rekord: '+b)}
+ home('Runde beendet',text)}
+function home(title,text){menu(title,text,[1,2,3,4].map(k=>[k+' Spieler',()=>start(k)]))}
+const pad=document.body;pad.style.touchAction='none';
+pad.onpointerdown=e=>{if(state==='aim'&&!(e.target.closest&&e.target.closest('a,#menu'))){pad.setPointerCapture(e.pointerId);const a=[e.clientX,e.clientY];drag={a,b:a}}};
+pad.onpointermove=e=>{if(drag)drag.b=[e.clientX,e.clientY]};
+let z=1;
+// Zoom hängt nur davon ab, wie weit der Finger gezogen ist
+function wantZoom(){const[ax,ay]=drag.a,dx=drag.b[0]-ax,dy=drag.b[1]-ay,d=Math.hypot(dx,dy);if(!d)return 1;
+ // Platz vom Startpunkt bis zum Rand in Zugrichtung
+ const room=Math.min(dx?(dx>0?innerWidth-25-ax:ax-25)*d/Math.abs(dx):1e9,dy?(dy>0?innerHeight-45-ay:ay-25)*d/Math.abs(dy):1e9),
+  a=Math.max(room,15),end=Math.max(.15,Math.min(1,a/(100*scale)));
+ return 1-Math.min(1,d/a)*(1-end)}
+function apply(){cv.style.transformOrigin=ball.x*scale+'px '+ball.y*scale+'px';cv.style.transform='scale('+z+')'}
+function zoom(dt){z=drag?wantZoom():Math.min(1,z+dt*2.5);apply()}
+function pull(){z=wantZoom();let x=(drag.a[0]-drag.b[0])/(scale*z),y=(drag.a[1]-drag.b[1])/(scale*z),d=Math.hypot(x,y),k=d>100?100/d:1;return[x*k*1.3,y*k*1.3]}
+pad.onpointerup=()=>{if(!drag)return;const[x,y]=pull();drag=null;if(state!=='aim'||Math.hypot(x,y)<10)return;
+ last=[ball.x,ball.y];ball.vx=x*5.2;ball.vy=y*5.2;st++;state='roll';hud()};
+pad.onpointercancel=()=>drag=null;
+function circ(x,y,r,c){g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
+function rects(a,c){g.fillStyle=c;for(const r of a||[]){g.beginPath();g.rect(...r);g.fill()}}
+function draw(){const l=L[lv];
+ for(let y=0;y<H;y+=40){g.fillStyle=y%80?'#2f8f55':'#2a844d';g.fillRect(0,y,W,40)}
+ rects(l.sand,'#e3c878');rects(l.water,'#2b7fd0');rects(walls(),'#c98a52');
+ for(const[x,y,r]of l.b||[]){circ(x,y,r,'#ff4d8d');circ(x,y,r*.5,'#ffd0e0')}
+ const[hx,hy]=l.h;circ(hx,hy,12,'#08130c');
+ g.fillStyle='#f4f1ff';g.fillRect(hx-1,hy-34,2,34);g.fillStyle='#ffc857';g.beginPath();g.moveTo(hx+1,hy-34);g.lineTo(hx+20,hy-27);g.lineTo(hx+1,hy-20);g.fill();
+ if(drag){const[x,y]=pull(),s=Math.hypot(x,y)/130;g.strokeStyle='hsl('+(1-s)*110+' 90% 65%)';g.lineWidth=4;g.setLineDash([7,6]);
+  g.beginPath();g.moveTo(ball.x,ball.y);g.lineTo(ball.x+x*.8,ball.y+y*.8);g.stroke();g.setLineDash([])}
+ circ(ball.x,ball.y,R,['#fff','#ffc857','#5de0e6','#ff9bf0'][p])}
+let prev=0;
+function loop(now){let dt=Math.min((now-prev)/1000,.05);prev=now;
+ if(state!=='menu')for(let i=0;i<8&&state!=='menu';i++)step(dt/8);
+ zoom(dt);draw();requestAnimationFrame(loop)}
+fit();tee();home('Mini-Golf','9 Bahnen, möglichst wenige Schläge'+(best()?'\nRekord: '+best():''));
+requestAnimationFrame(loop);
+</script></body></html>

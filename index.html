@@ -209,6 +209,16 @@
     <div class="play">›</div>
   </a>
 
+  <a class="game" href="minigolf.html">
+    <div class="ico" style="font-size:40px">⛳</div>
+    <div class="txt">
+      <b>Mini-Golf</b>
+      <span>9 Bahnen, 1 bis 4 Spieler.</span>
+      <span class="best" id="best-golf"></span>
+    </div>
+    <div class="play">›</div>
+  </a>
+
   <div class="status" id="status"></div>
 </main>
 
@@ -245,6 +255,9 @@
 
   var bf2 = best('angel_best');
   document.getElementById('best-angel').textContent = bf2 ? 'Fangbuch: ' + bf2 + ' von 15' : '';
+
+  var gf = best('golf_best');
+  document.getElementById('best-golf').textContent = gf ? 'Rekord: ' + gf + ' Schläge' : '';
 
   // Offline-Funktion
   var st = document.getElementById('status');
