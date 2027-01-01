@@ -229,6 +229,16 @@
     <div class="play">›</div>
   </a>
 
+  <a class="game" href="igel.html">
+    <div class="ico" style="font-size:40px">🦔</div>
+    <div class="txt">
+      <b>Igel-Heimweg</b>
+      <span>Hüpfe über Straßen, Gleise und Flüsse.</span>
+      <span class="best" id="best-igel"></span>
+    </div>
+    <div class="play">›</div>
+  </a>
+
   <div class="status" id="status"></div>
 </main>
 
@@ -271,6 +281,9 @@
 
   var bw = best('billard_wins');
   document.getElementById('best-billard').textContent = bw ? 'Siege: ' + bw : '';
+
+  var bi = best('igel_best');
+  document.getElementById('best-igel').textContent = bi ? 'Rekord: ' + bi : '';
 
   // Offline-Funktion
   var st = document.getElementById('status');
